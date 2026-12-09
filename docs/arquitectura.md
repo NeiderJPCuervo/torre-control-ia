@@ -16,9 +16,11 @@ flowchart LR
         C[OTel Collector] --> PR[Prometheus<br/>métricas]
         C --> T[Tempo<br/>trazas]
         C --> LK[Loki<br/>logs]
-        PR & T & LK --> G[Grafana<br/>dashboards como código]
+        PR & T & LK --> G[Grafana<br/>dashboards y alertas como código]
     end
     PR -.->|/metrics pull, fase 3| A
+    G -->|webhook| R[receptor-alertas<br/>pruebas y CI]
+    G -.->|si está activo| TG[Telegram]
 ```
 
 ## Una solicitud, paso a paso
@@ -52,6 +54,10 @@ Los nombres con `gen_ai.*` siguen las convenciones semánticas de GenAI de OpenT
 | Disponibilidad | ≥ 99 % de solicitudes sin error | `1 - errores / total` |
 | Latencia | ≥ 95 % de solicitudes en menos de 3 s | `bucket{le="3"} / count` |
 | Calidad (fase 2) | ≥ 90 % de respuestas aprobadas por el evaluador | métrica del evaluador |
+
+## Alertas
+
+Grafana evalúa cada minuto tres reglas sobre Prometheus: tasa de error, latencia p95 y gasto mensual proyectado. Cuando una se cumple durante su `for`, la política de notificación la agrupa por regla y la envía al contact point `torre-alertas`. Ese contact point tiene el receptor local siempre y Telegram si lo activas. Las reglas, el contact point, la política y las plantillas están en `observabilidad/grafana/alertas/`, y cada alerta enlaza su runbook en `docs/runbooks/`.
 
 ## Fases siguientes
 

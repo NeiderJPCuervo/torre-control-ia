@@ -1,0 +1,17 @@
+# Activa las notificaciones por Telegram, encima de compose.yaml.
+#
+# No lo uses a mano: agrega esta línea a tu .env (ver .env.ejemplo) y compose lo
+# combina solo con compose.yaml en cada comando:
+#
+#   COMPOSE_FILE=compose.yaml:compose.telegram.yaml
+#
+# Cambia el contact point por la versión con Telegram y le pasa a Grafana el token
+# y el chat desde tu .env. Si falta alguno, compose se detiene con un mensaje claro.
+
+services:
+  observabilidad:
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?Falta TELEGRAM_BOT_TOKEN en .env (ver el README)}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:?Falta TELEGRAM_CHAT_ID en .env (corre make telegram-chat)}
+    volumes:
+      - ./observabilidad/grafana/telegram/contactos.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/contactos.yaml:ro

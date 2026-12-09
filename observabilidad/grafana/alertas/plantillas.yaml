@@ -1,0 +1,23 @@
+# Plantillas de los mensajes (sintaxis de Go templates).
+#
+# Texto plano, sin HTML: así Telegram no rechaza el mensaje por un "<" o un "&".
+# Una alerta resuelta conserva las anotaciones de cuando estaba disparada (con el
+# valor de ese momento). Por eso al resolverse no se repite la descripción.
+apiVersion: 1
+
+templates:
+  - orgId: 1
+    name: torre
+    template: |
+      {{ define "torre.titulo" }}{{ if eq .Status "firing" }}🔴 {{ len .Alerts.Firing }} alerta(s){{ else }}✅ Resuelta{{ end }}: {{ .CommonLabels.alertname }}{{ end }}
+
+      {{ define "torre.alerta" }}{{ if eq .Status "firing" }}🔴 ALERTA · {{ .Labels.alertname }} · {{ .Labels.severidad }}
+      {{ .Annotations.summary }}
+      {{ .Annotations.description }}
+      Runbook: {{ .Annotations.runbook_url }}
+      {{ else }}✅ RESUELTA · {{ .Labels.alertname }} · {{ .Labels.severidad }}
+      Volvió a la normalidad.
+      {{ end }}{{ end }}
+
+      {{ define "torre.mensaje" }}{{ range .Alerts }}{{ template "torre.alerta" . }}
+      {{ end }}{{ end }}

@@ -1,7 +1,7 @@
 # Torre de Control IA: entorno local (fase 1).
 #
 #   docker compose up -d --build        levanta agente + observabilidad
-#   docker compose --profile trafico up trafico   genera 2 minutos de tráfico
+#   docker compose --profile trafico run --rm --no-deps trafico   genera 2 minutos de tráfico
 #
 # Los puertos solo escuchan en 127.0.0.1: nada queda expuesto a tu red.
 
@@ -45,6 +45,8 @@ services:
     volumes:
       - ./observabilidad/grafana/provisioning/dashboards/torre-control.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/torre-control.yaml:ro
       - ./observabilidad/grafana/dashboards:/otel-lgtm/dashboards-torre:ro
+      # Reglas de alerta, contact point, política y plantillas (reemplaza el ejemplo de la imagen).
+      - ./observabilidad/grafana/alertas:/otel-lgtm/grafana/conf/provisioning/alerting:ro
       - datos-observabilidad:/data
     healthcheck:
       # El collector responde en :13133/ready cuando ya puede recibir datos.
@@ -54,6 +56,24 @@ services:
       retries: 30
       start_period: 20s
     mem_limit: 1536m
+    restart: unless-stopped
+
+  # Recibe las notificaciones de Grafana (webhook) y las escribe en su log.
+  # Sirve para probar las alertas sin cuentas: docker compose logs -f receptor-alertas
+  receptor-alertas:
+    image: python:3.12-slim
+    command: ["python", "-u", "/scripts/receptor_alertas.py", "--puerto", "8080"]
+    user: "65534:65534" # nobody: no necesita root
+    volumes:
+      - ./scripts:/scripts:ro
+    ports:
+      - "127.0.0.1:${RECEPTOR_PUERTO:-8020}:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/salud')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 64m
     restart: unless-stopped
 
   trafico:

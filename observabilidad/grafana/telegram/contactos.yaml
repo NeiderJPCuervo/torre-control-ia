@@ -1,0 +1,29 @@
+# Contact point con Telegram. Reemplaza a alertas/contactos.yaml solo cuando
+# activas compose.telegram.yaml (ver el README).
+#
+# ${TELEGRAM_BOT_TOKEN} y ${TELEGRAM_CHAT_ID} llegan como variables de entorno
+# desde tu .env. El token nunca se escribe en este archivo.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: torre-alertas
+    receivers:
+      - uid: torre-receptor-local
+        type: webhook
+        disableResolveMessage: false
+        settings:
+          url: http://receptor-alertas:8080/alertas
+          httpMethod: POST
+          title: '{{ template "torre.titulo" . }}'
+          message: '{{ template "torre.mensaje" . }}'
+      - uid: torre-telegram
+        type: telegram
+        disableResolveMessage: false
+        settings:
+          bottoken: ${TELEGRAM_BOT_TOKEN}
+          chatid: "${TELEGRAM_CHAT_ID}"
+          # Texto plano: con HTML, Telegram rechaza mensajes que tengan "<" o "&".
+          parse_mode: None
+          disable_web_page_preview: true
+          message: '{{ template "torre.mensaje" . }}'

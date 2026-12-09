@@ -1,0 +1,20 @@
+# Política de notificación: cómo se agrupan las alertas y cada cuánto se repiten.
+#
+# - group_by: una notificación por regla (alertname), no una por cada serie.
+# - group_wait: espera 30 s antes del primer aviso, por si llegan más alertas del mismo grupo.
+# - group_interval: si el grupo cambia (entra otra alerta), avisa de nuevo como pronto en 5 min.
+# - repeat_interval: si nada cambia, recuerda la alerta cada 4 h (las críticas, cada 1 h).
+apiVersion: 1
+
+policies:
+  - orgId: 1
+    receiver: torre-alertas
+    group_by: [grafana_folder, alertname]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h
+    routes:
+      - receiver: torre-alertas
+        object_matchers:
+          - [severidad, "=", critica]
+        repeat_interval: 1h
