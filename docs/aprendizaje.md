@@ -95,7 +95,32 @@ A: consulta PromQL instantánea  →  C: umbral (A > 0.05)  →  for: 5m  →  n
 - **`for`**: cuánto tiempo seguido debe cumplirse la condición. Mientras tanto la alerta está en *Pending* y no avisa. Filtra picos de un minuto.
 - **Tiempo de detección**: es la suma de varias esperas. Primero se llena la ventana, luego corre el `for`, luego el intervalo de evaluación (1 min) y al final el `group_wait` (30 s). En la prueba con fallas, la alerta de errores pasó a *Firing* 6,4 min después de que empezaron, y la de latencia, 10,4 min después.
 - **Sin datos** (`noDataState: OK`): sin tráfico, errores / total = 0 / 0, que no es un número. Eso no es un error del agente. La consecuencia: **si el agente se cae del todo, estas alertas no suenan.** Por eso existe la cuarta regla, *Agente sin telemetría*, que vigila el latido `agente.activo`: un gauge que siempre vale 1 y se exporta cada 10 s aunque no haya tráfico. Sin latido no se distingue "vivo sin tráfico" de "caído". La regla usa `last_over_time(...[1m])` porque las series que llegan por OTLP no se marcan como viejas: Prometheus seguiría viendo la última muestra durante 5 min.
-- **Severidad**: crítica (errores) o advertencia (latencia y gasto). La política de notificación usa la etiqueta `severidad` para repetir las críticas cada hora y las demás cada 4 h.
+- **Severidad**: crítica (errores, telemetría ausente y burn rápido) o advertencia (latencia, gasto y burn lento). La política de notificación usa la etiqueta `severidad` para repetir las críticas cada hora y las demás cada 4 h.
+
+### Burn rate del SLO
+
+El SLO de disponibilidad es 99 %, así que en 30 días se puede fallar el 1 % de las solicitudes: ese es el **error budget**. El **burn rate** dice a qué velocidad se gasta:
+
+```
+burn rate = tasa de error / 0,01        (1 = el budget dura justo los 30 días)
+```
+
+**¿De dónde salen 14,4 y 6?** Se parte de cuánto budget es aceptable gastar en una ventana antes de que alguien actúe:
+
+| Regla | Budget gastado | En la ventana | Burn rate = gastado × 30 días / ventana |
+|---|---|---|---|
+| Rápida (crítica) | 2 % | 1 h | 0,02 × 720 h / 1 h = **14,4** |
+| Lenta (advertencia) | 5 % | 6 h | 0,05 × 720 h / 6 h = **6** |
+
+A burn 14,4 el budget se acaba en 30 / 14,4 ≈ 2 días; a burn 6, en 5 días.
+
+**Por qué dos ventanas por regla.** La larga (1 h o 6 h) da estabilidad: un pico de 2 min no la mueve. Pero tiene memoria. Si el problema se arregló hace 20 min, la tasa de 1 h sigue alta y la alerta seguiría sonando. La corta (5 min o 30 min, un doceavo de la larga) confirma que **sigue pasando**. La condición exige las dos: `$A > 14.4 && $B > 14.4`, una expresión `math` de Grafana en lugar de un `threshold`.
+
+**Umbral fijo frente a burn rate.** La regla "tasa de error > 5 %" sigue en el repo para comparar las dos ideas:
+
+- Con 30 % de errores suenan las dos. La de burn rate además dice "el budget se acaba en horas".
+- Con 3 % de errores sostenidos (burn 3) no suena ninguna, aunque el budget se acabaría en 10 días. Para eso existiría una tercera ventana (3 días, factor 1) que abriría un ticket en vez de despertar a nadie. Aquí no la incluimos porque el laboratorio rara vez corre días seguidos.
+- En un equipo real, la regla fija se retira y quedan solo las de burn rate.
 
 ### Cómo llegan las notificaciones
 
@@ -123,7 +148,8 @@ Detalles que se aprendieron probando:
 - *¿Por qué `for: 5m` y no avisar apenas se cruza el umbral?* Porque un pico de un minuto no merece despertar a nadie. Cada alerta que no requiere acción entrena a la gente a ignorarlas (fatiga de alertas).
 - *¿Qué pasa si se cae el servicio que reporta los errores?* Sin datos, la regla queda en OK. Por eso hay una alerta de telemetría ausente basada en un latido. *¿Y si se cae Grafana?* Nadie evalúa nada: hace falta un *dead man's switch* (una alerta siempre encendida que un servicio externo vigila) o pruebas sintéticas desde afuera (blackbox).
 - *¿Por qué la proyección de gasto usa 1 h y no 1 min?* Con 1 min, una ráfaga de 30 s se multiplicaría por todo el mes. Más ventana es más estabilidad a cambio de reaccionar más lento.
-- *¿Umbral fijo o burn rate?* El umbral fijo (5 %) es fácil de entender, pero no dice cuánto del error budget estás gastando. Las alertas de burn rate con varias ventanas (siguiente tarea de la hoja de ruta) avisan rápido si el presupuesto se va a acabar en horas, y despacio si se va a acabar en semanas.
+- *¿Umbral fijo o burn rate?* El umbral fijo (5 %) es fácil de entender, pero no dice cuánto del error budget estás gastando. Las alertas de burn rate con varias ventanas avisan rápido si el presupuesto se va a acabar en horas, y despacio si se va a acabar en días (ver "Burn rate del SLO").
+- *¿Por qué dos ventanas y no una?* Con solo 1 h, la alerta tarda en sonar y sigue sonando hasta una hora después de arreglar el problema. Con solo 5 min, cualquier ráfaga despierta a alguien. Exigir las dos da rapidez y pocas falsas alarmas.
 
 ## Dependencias
 

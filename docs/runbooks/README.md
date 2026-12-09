@@ -8,6 +8,8 @@ Un runbook por alerta. Cada notificación trae el enlace al suyo (`runbook_url`)
 | Latencia p95 alta | advertencia | p95 > 3 s (ventana de 5 min), durante 10 min | [latencia-p95.md](latencia-p95.md) |
 | Gasto mensual proyectado alto | advertencia | el ritmo de gasto de la última hora proyecta > 50 USD al mes, durante 10 min | [gasto-proyectado.md](gasto-proyectado.md) |
 | Agente sin telemetría | crítica | el agente no envía su latido en 1 min, durante 2 min | [telemetria-ausente.md](telemetria-ausente.md) |
+| Error budget quemándose rápido | crítica | burn rate > 14,4 en 1 h y en 5 min, durante 2 min | [burn-rate.md](burn-rate.md) |
+| Error budget quemándose lento | advertencia | burn rate > 6 en 6 h y en 30 min, durante 15 min | [burn-rate.md](burn-rate.md) |
 
 Las reglas están en [`observabilidad/grafana/alertas/reglas.yaml`](../../observabilidad/grafana/alertas/reglas.yaml).
 
@@ -31,6 +33,8 @@ make calma         # quita todo; las alertas se resuelven solas
 ```
 
 Para la alerta de telemetría ausente: `docker compose stop agente` y, al terminar, `docker compose start agente`.
+
+Para el burn rate rápido hacen falta más errores que con `make caos`: `FALLA_LLM=0.2 FALLA_HERRAMIENTA=0.3 docker compose up -d --wait agente` y 8 min de tráfico.
 
 `make caos` y `make lento` se reemplazan entre sí. Para tener fallas y lentitud a la vez:
 
