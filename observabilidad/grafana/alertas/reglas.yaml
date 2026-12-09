@@ -180,3 +180,104 @@ groups:
             Instancias del agente reportando en el último minuto: {{ $values.A.Value }}
             (se espera al menos 1, sostenido 2 min).
           runbook_url: https://github.com/NeiderJPCuervo/torre-control-ia/blob/main/docs/runbooks/telemetria-ausente.md
+
+      # Burn rate del SLO de disponibilidad (99 %: el error budget es el 1 % de las
+      # solicitudes en 30 días). Burn rate = tasa de error / 0,01. Con burn 1 el budget
+      # dura justo el mes; con burn 14,4 se acaba en 2 días.
+      #
+      # Cada regla mira dos ventanas (Google SRE Workbook, cap. 5):
+      #   A, la larga, evita disparar por un pico de un par de minutos;
+      #   B, la corta, confirma que el problema sigue y hace que la alerta se resuelva
+      #   rápido cuando termina, en vez de esperar a que la ventana larga se limpie.
+      # C dispara solo si las dos superan el umbral a la vez.
+      - uid: torre-burn-rapido
+        title: Error budget quemándose rápido
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              range: false
+              expr: >-
+                (sum(rate(agente_solicitudes_total{service_name="agente-ferreteria",resultado="error"}[1h])) or vector(0))
+                / sum(rate(agente_solicitudes_total{service_name="agente-ferreteria"}[1h])) / 0.01
+          - refId: B
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: B
+              instant: true
+              range: false
+              expr: >-
+                (sum(rate(agente_solicitudes_total{service_name="agente-ferreteria",resultado="error"}[5m])) or vector(0))
+                / sum(rate(agente_solicitudes_total{service_name="agente-ferreteria"}[5m])) / 0.01
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              expression: $A > 14.4 && $B > 14.4
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        labels:
+          severidad: critica
+          servicio: agente-ferreteria
+        annotations:
+          __dashboardUid__: torre-vision-general
+          __panelId__: "3"
+          summary: A este ritmo, el error budget del mes se acaba en menos de 2 días.
+          description: >-
+            Burn rate {{ printf "%.1f" $values.A.Value }} en 1 h y {{ printf "%.1f" $values.B.Value }}
+            en 5 min (umbral 14,4 en las dos, SLO 99 %).
+          runbook_url: https://github.com/NeiderJPCuervo/torre-control-ia/blob/main/docs/runbooks/burn-rate.md
+
+      # La misma idea, más lenta: un problema moderado pero persistente que la regla
+      # rápida no ve. Con burn 6 el budget se acaba en 5 días.
+      - uid: torre-burn-lento
+        title: Error budget quemándose lento
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 21600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              range: false
+              expr: >-
+                (sum(rate(agente_solicitudes_total{service_name="agente-ferreteria",resultado="error"}[6h])) or vector(0))
+                / sum(rate(agente_solicitudes_total{service_name="agente-ferreteria"}[6h])) / 0.01
+          - refId: B
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: B
+              instant: true
+              range: false
+              expr: >-
+                (sum(rate(agente_solicitudes_total{service_name="agente-ferreteria",resultado="error"}[30m])) or vector(0))
+                / sum(rate(agente_solicitudes_total{service_name="agente-ferreteria"}[30m])) / 0.01
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              expression: $A > 6 && $B > 6
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        labels:
+          severidad: advertencia
+          servicio: agente-ferreteria
+        annotations:
+          __dashboardUid__: torre-vision-general
+          __panelId__: "3"
+          summary: A este ritmo, el error budget del mes se acaba en unos 5 días.
+          description: >-
+            Burn rate {{ printf "%.1f" $values.A.Value }} en 6 h y {{ printf "%.1f" $values.B.Value }}
+            en 30 min (umbral 6 en las dos, SLO 99 %).
+          runbook_url: https://github.com/NeiderJPCuervo/torre-control-ia/blob/main/docs/runbooks/burn-rate.md

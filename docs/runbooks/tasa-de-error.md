@@ -56,4 +56,5 @@ Con 30 % de fallas en herramientas, cerca del 14 % de las solicitudes termina en
 ## Límites conocidos
 
 - Con poco tráfico, pocos errores ya son un porcentaje alto. Si hay falsos positivos de madrugada, se puede exigir un mínimo de solicitudes: `... and sum(rate(agente_solicitudes_total[5m])) > 0.1`.
-- **Si el agente se cae del todo, esta alerta no suena**: sin datos queda en OK. Para eso falta una alerta de ausencia de telemetría (ver la hoja de ruta).
+- **Si el agente se cae del todo, esta alerta no suena**: sin datos queda en OK. Para eso está [telemetria-ausente.md](telemetria-ausente.md).
+- Un umbral fijo no dice cuánto del error budget se gasta. Las alertas de [burn rate](burn-rate.md) cubren eso; esta regla se mantiene para comparar.

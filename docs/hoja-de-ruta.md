@@ -14,7 +14,7 @@ Haz una tarea por rama y abre un PR para cada una: así el historial de GitHub m
 - [x] **Contact point de Telegram:** bot creado y activado con `compose.telegram.yaml`; `make alerta-prueba` llega al celular. El token vive solo en `.env`.
 - [x] **Runbooks** en `docs/runbooks/`: uno por alerta, con diagnóstico (PromQL, TraceQL, LogQL) y mitigación.
 - [x] **Alerta de telemetría ausente:** gauge `agente.activo` (latido cada 10 s, haya tráfico o no) y regla que se dispara si falta 2 min. Probada con `docker compose stop agente`.
-- [ ] **Burn rate del SLO:** alerta de "error budget consumiéndose rápido" (ventanas de 1 h y 5 min, factor 14,4). Busca "multiwindow multi-burn-rate alerts" del libro de SRE de Google.
+- [x] **Burn rate del SLO:** dos reglas con varias ventanas, del libro de SRE de Google. La rápida (crítica) usa 1 h y 5 min con factor 14,4; la lenta (advertencia), 6 h y 30 min con factor 6. Runbook en `docs/runbooks/burn-rate.md`; teoría en `docs/aprendizaje.md`, sección 10.
 - [ ] **Evaluador** (`evaluador/`): job que cada minuto toma respuestas recientes y las puntúa con reglas (¿cita fuente?, ¿filtra datos internos?, ¿la respuesta coincide con la herramienta?). Publica `evaluador.calidad` y mide la tasa de falsos positivos del detector de injection (ver `test_limite_de_las_reglas_simples`).
 - [ ] **Locust** en lugar de `scripts/trafico.py`, con perfiles: normal, pico y ataque.
 - [ ] **Proveedor Ollama:** `app/proveedores/ollama.py` con la API HTTP de Ollama y un perfil `ollama` en `compose.yaml` con `qwen2.5:1.5b`. Vigila la RAM con `docker stats`.
