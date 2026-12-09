@@ -1,0 +1,10 @@
+# Dependencias directas. requirements.txt tiene las versiones exactas.
+fastapi
+uvicorn
+opentelemetry-api
+opentelemetry-sdk
+opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-prometheus
+opentelemetry-instrumentation-fastapi
+opentelemetry-instrumentation-logging
+prometheus-client

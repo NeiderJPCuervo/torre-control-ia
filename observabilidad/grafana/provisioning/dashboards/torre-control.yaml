@@ -1,0 +1,10 @@
+# Grafana carga al arrancar los dashboards de esta carpeta (dashboards como código).
+apiVersion: 1
+providers:
+  - name: "Torre de Control IA"
+    folder: "Torre de Control IA"
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /otel-lgtm/dashboards-torre

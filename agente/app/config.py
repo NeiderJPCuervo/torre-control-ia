@@ -1,0 +1,51 @@
+"""Configuración leída de variables de entorno (estilo 12-factor).
+
+Todo lo que cambia entre entornos (local, CI, Kubernetes, nube) entra por
+variables de entorno; el código no cambia.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+RAIZ_AGENTE = Path(__file__).resolve().parent.parent
+
+
+def _float(nombre: str, defecto: float) -> float:
+    valor = os.getenv(nombre, "").strip()
+    return defecto if not valor else float(valor)
+
+
+def _int(nombre: str, defecto: int | None) -> int | None:
+    valor = os.getenv(nombre, "").strip()
+    return defecto if not valor else int(valor)
+
+
+@dataclass(frozen=True)
+class Config:
+    proveedor: str = "simulado"
+    db_ruta: Path = RAIZ_AGENTE / "datos" / "ferreteria.db"
+    costos_ruta: Path = RAIZ_AGENTE / "costos.toml"
+    max_pasos: int = 5
+    # Inyección de fallas (0.0 a 1.0): probabilidad de que falle cada llamada.
+    falla_herramienta: float = 0.0
+    falla_llm: float = 0.0
+    # Multiplica las latencias simuladas. 0 = sin esperas (pruebas).
+    latencia_factor: float = 1.0
+    # Semilla del azar del simulador. None = distinto en cada arranque.
+    semilla: int | None = None
+
+    @classmethod
+    def desde_entorno(cls) -> Config:
+        return cls(
+            proveedor=os.getenv("PROVEEDOR", cls.proveedor).strip().lower(),
+            db_ruta=Path(os.getenv("DB_RUTA", str(cls.db_ruta))),
+            costos_ruta=Path(os.getenv("COSTOS_RUTA", str(cls.costos_ruta))),
+            max_pasos=_int("MAX_PASOS", cls.max_pasos) or cls.max_pasos,
+            falla_herramienta=_float("FALLA_HERRAMIENTA", cls.falla_herramienta),
+            falla_llm=_float("FALLA_LLM", cls.falla_llm),
+            latencia_factor=_float("LATENCIA_FACTOR", cls.latencia_factor),
+            semilla=_int("SEMILLA", None),
+        )

@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Mínimo privilegio: el CI solo lee el repositorio.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  calidad:
+    name: Lint y pruebas
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: agente/requirements*.txt
+      - name: Instalar dependencias
+        run: pip install -r agente/requirements-dev.txt
+      - name: Lint y formato (ruff)
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Los dashboards JSON están al día con generar.py
+        run: |
+          python observabilidad/grafana/generar.py
+          git diff --exit-code observabilidad/grafana/dashboards
+      - name: Pruebas
+        working-directory: agente
+        run: pytest -q
+
+  humo:
+    name: Prueba de humo con Docker Compose
+    needs: calidad
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Levantar el stack
+        run: docker compose up -d --build --wait
+      - name: Prueba de humo
+        run: bash scripts/prueba_humo.sh
+      - name: Logs si algo falló
+        if: failure()
+        run: docker compose logs --tail 200
+      - name: Apagar
+        if: always()
+        run: docker compose down -v

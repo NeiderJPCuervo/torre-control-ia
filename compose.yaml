@@ -1,0 +1,70 @@
+# Torre de Control IA: entorno local (fase 1).
+#
+#   docker compose up -d --build        levanta agente + observabilidad
+#   docker compose --profile trafico up trafico   genera 2 minutos de tráfico
+#
+# Los puertos solo escuchan en 127.0.0.1: nada queda expuesto a tu red.
+
+name: torre-control-ia
+
+services:
+  agente:
+    build: ./agente
+    image: torre-control-ia/agente:local
+    environment:
+      PROVEEDOR: ${PROVEEDOR:-simulado}
+      FALLA_HERRAMIENTA: ${FALLA_HERRAMIENTA:-0}
+      FALLA_LLM: ${FALLA_LLM:-0}
+      LATENCIA_FACTOR: ${LATENCIA_FACTOR:-1}
+      ENTORNO: local
+      OTEL_SERVICE_NAME: agente-ferreteria
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observabilidad:4318
+      # Usa los nombres estables de las convenciones HTTP (http.server.request.duration en segundos).
+      OTEL_SEMCONV_STABILITY_OPT_IN: http
+    ports:
+      # 8010 en tu equipo (el 8000 suele estar ocupado); 8000 dentro del contenedor.
+      - "127.0.0.1:${AGENTE_PUERTO:-8010}:8000"
+    depends_on:
+      observabilidad:
+        condition: service_healthy
+    mem_limit: 256m
+    restart: unless-stopped
+
+  # Imagen todo en uno de Grafana: OTel Collector + Prometheus + Tempo + Loki + Grafana.
+  # Ideal para desarrollo con poca RAM; en la fase 3 se separa en componentes.
+  observabilidad:
+    image: grafana/otel-lgtm:0.42.0
+    environment:
+      # Grafana sin login solo porque escucha en 127.0.0.1. Nunca así en un servidor.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+    ports:
+      - "127.0.0.1:3000:3000" # Grafana
+      - "127.0.0.1:4317:4317" # OTLP gRPC
+      - "127.0.0.1:4318:4318" # OTLP HTTP
+      - "127.0.0.1:9090:9090" # Prometheus (para consultas y depuración)
+    volumes:
+      - ./observabilidad/grafana/provisioning/dashboards/torre-control.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/torre-control.yaml:ro
+      - ./observabilidad/grafana/dashboards:/otel-lgtm/dashboards-torre:ro
+      - datos-observabilidad:/data
+    healthcheck:
+      # El collector responde en :13133/ready cuando ya puede recibir datos.
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:13133/ready && curl -sf http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+    mem_limit: 1536m
+    restart: unless-stopped
+
+  trafico:
+    profiles: ["trafico"]
+    image: python:3.12-slim
+    command: ["python", "/scripts/trafico.py", "--url", "http://agente:8000", "--segundos", "${SEGUNDOS:-120}"]
+    volumes:
+      - ./scripts:/scripts:ro
+    depends_on:
+      agente:
+        condition: service_healthy
+
+volumes:
+  datos-observabilidad:

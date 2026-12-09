@@ -1,0 +1,31 @@
+# Precios en USD por millón de tokens (entrada / salida).
+# Fuente: tabla de precios de la API de Anthropic, noviembre de 2026.
+# Revísalos antes de usar el proveedor "claude": los precios cambian.
+
+[modelos."claude-opus-5-5"]
+entrada = 4.00
+salida = 20.00
+
+[modelos."claude-sonnet-5-5"]
+entrada = 2.00
+salida = 10.00
+
+[modelos."claude-haiku-5-5"]
+# Precio para prompts de hasta 100.000 tokens.
+entrada = 0.10
+salida = 0.50
+
+# El proveedor simulado usa el precio de claude-opus-5-5 como referencia,
+# para practicar FinOps con cifras realistas sin gastar dinero.
+[modelos."simulado"]
+entrada = 4.00
+salida = 20.00
+
+# Modelos locales con Ollama: no hay factura por tokens (el costo es tu hardware).
+[modelos."qwen2.5:1.5b"]
+entrada = 0.0
+salida = 0.0
+
+[modelos."gemma3:1b"]
+entrada = 0.0
+salida = 0.0

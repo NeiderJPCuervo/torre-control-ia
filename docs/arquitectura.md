@@ -1,0 +1,59 @@
+# Arquitectura
+
+## Fase 1 (local, Docker Compose)
+
+```mermaid
+flowchart LR
+    U[Clientes / generador de tráfico] -->|POST /chat| A
+    subgraph A[agente · FastAPI]
+        direction TB
+        S[Detector de injection] --> L[Bucle del agente]
+        L --> P[Proveedor LLM<br/>simulado · ollama · claude]
+        L --> H[Herramientas<br/>SQLite ferretería]
+    end
+    A -->|OTLP HTTP :4318<br/>trazas · métricas · logs| C
+    subgraph O[observabilidad · grafana/otel-lgtm]
+        C[OTel Collector] --> PR[Prometheus<br/>métricas]
+        C --> T[Tempo<br/>trazas]
+        C --> LK[Loki<br/>logs]
+        PR & T & LK --> G[Grafana<br/>dashboards como código]
+    end
+    PR -.->|/metrics pull, fase 3| A
+```
+
+## Una solicitud, paso a paso
+
+1. `POST /chat` llega a FastAPI. La instrumentación automática abre el span `POST /chat`.
+2. El agente abre `invoke_agent asistente-ferreteria` y revisa el mensaje con las reglas de `seguridad.py`. Si es un intento de prompt injection, responde sin llamar al modelo y suma `agente.injection.detectado`.
+3. Bucle (máximo `MAX_PASOS`):
+   - `chat simulado` (span CLIENT): llamada al modelo. Registra tokens, duración y costo.
+   - Si el modelo pide herramientas: `execute_tool <nombre>` por cada una. Los errores de negocio (sin stock) vuelven al modelo como resultado; las fallas técnicas marcan el span en rojo.
+4. Al terminar se registra la solicitud (`agente.solicitudes`, `agente.solicitud.duracion`) y un log con `trace_id`, tokens y costo.
+
+## Señales y nombres
+
+| Señal | Nombre en Prometheus | Para qué |
+|---|---|---|
+| Solicitudes | `agente_solicitudes_total{resultado}` | Tráfico, errores, SLO de disponibilidad |
+| Duración de punta a punta | `agente_solicitud_duracion_seconds_*` | Latencia p95, SLO de latencia |
+| Tokens | `gen_ai_client_token_usage_*{gen_ai_token_type}` | Consumo, tamaño del contexto |
+| Duración por llamada al modelo | `gen_ai_client_operation_duration_seconds_*` | ¿El lento es el modelo o las herramientas? |
+| Costo | `agente_costo_usd_total{gen_ai_response_model}` | FinOps |
+| Herramientas | `agente_herramienta_llamadas_total{gen_ai_tool_name,estado}` | Fallas por herramienta |
+| Injection | `agente_injection_detectado_total{regla}` | Seguridad |
+| Pasos | `agente_pasos_*` | Complejidad de cada respuesta |
+
+Los nombres con `gen_ai.*` siguen las convenciones semánticas de GenAI de OpenTelemetry. Prometheus cambia los puntos por guiones bajos y agrega la unidad (`_seconds`) y `_total` a los contadores.
+
+## SLO (objetivos de nivel de servicio)
+
+| SLO | Objetivo | Consulta (resumen) |
+|---|---|---|
+| Disponibilidad | ≥ 99 % de solicitudes sin error | `1 - errores / total` |
+| Latencia | ≥ 95 % de solicitudes en menos de 3 s | `bucket{le="3"} / count` |
+| Calidad (fase 2) | ≥ 90 % de respuestas aprobadas por el evaluador | métrica del evaluador |
+
+## Fases siguientes
+
+- **Fase 3:** los cinco componentes de `otel-lgtm` se separan en Kubernetes (k3d) con Kustomize; Prometheus también hace pull de `/metrics`.
+- **Fase 4:** Terraform crea una VM en la nube con k3s y GitHub Actions despliega.

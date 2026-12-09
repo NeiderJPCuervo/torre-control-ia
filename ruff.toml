@@ -1,0 +1,10 @@
+# Estilo y lint de todo el repositorio (ruff check . && ruff format --check .)
+line-length = 120
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # tildes y signos de español en textos y comentarios
+
+[lint.isort]
+known-first-party = ["app", "tests"]

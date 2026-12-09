@@ -1,0 +1,54 @@
+"""API HTTP de punta a punta (sin red: TestClient de FastAPI)."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture
+def cliente(tmp_path, monkeypatch):
+    monkeypatch.setenv("DB_RUTA", str(tmp_path / "api.db"))
+    monkeypatch.setenv("LATENCIA_FACTOR", "0")
+    monkeypatch.setenv("SEMILLA", "3")
+    from app.main import app
+
+    with TestClient(app) as cliente:
+        yield cliente
+
+
+def test_salud(cliente):
+    respuesta = cliente.get("/salud")
+    assert respuesta.status_code == 200
+    assert respuesta.json()["proveedor"] == "simulado"
+
+
+def test_chat(cliente):
+    respuesta = cliente.post("/chat", json={"mensaje": "¿Cuánto cuesta el cemento?", "conversacion_id": "abc-1"})
+    assert respuesta.status_code == 200
+    cuerpo = respuesta.json()
+    assert cuerpo["conversacion_id"] == "abc-1"
+    assert cuerpo["herramientas"] == ["buscar_producto"]
+    assert cuerpo["costo_usd"] > 0
+    assert len(cuerpo["trace_id"]) == 32
+
+
+def test_metrics_sin_redireccion(cliente):
+    respuesta = cliente.get("/metrics", follow_redirects=False)
+    assert respuesta.status_code == 200
+    assert respuesta.headers["content-type"].startswith("text/plain")
+
+
+def test_validacion(cliente):
+    assert cliente.post("/chat", json={"mensaje": ""}).status_code == 422
+    assert cliente.post("/chat", json={"mensaje": "hola", "conversacion_id": "con espacios"}).status_code == 422
+
+
+def test_falla_del_modelo_es_503(tmp_path, monkeypatch):
+    monkeypatch.setenv("DB_RUTA", str(tmp_path / "api.db"))
+    monkeypatch.setenv("LATENCIA_FACTOR", "0")
+    monkeypatch.setenv("FALLA_LLM", "1")
+    from app.main import app
+
+    with TestClient(app) as cliente:
+        assert cliente.post("/chat", json={"mensaje": "hola"}).status_code == 503
