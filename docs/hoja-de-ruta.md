@@ -10,13 +10,10 @@ Agente con proveedor simulado y 5 herramientas, telemetría OpenTelemetry (traza
 
 Haz una tarea por rama y abre un PR para cada una: así el historial de GitHub muestra tu trabajo.
 
-- [ ] **Alertas.** En Grafana (Alerting → Alert rules) crea, y luego exporta como código a `observabilidad/grafana/alertas/`:
-  - tasa de error > 5 % durante 5 min;
-  - latencia p95 > 3 s durante 10 min;
-  - gasto proyectado mensual > 50 USD.
-  Prueba cada una con `make caos`.
-- [ ] **Contact point:** un bot de Telegram o un webhook de Discord. El token va en `.env` (ya está en `.gitignore`), nunca en el repo.
-- [ ] **Runbooks:** un archivo por alerta en `docs/runbooks/`: qué significa, cómo diagnosticar (qué panel o traza mirar) y cómo mitigar.
+- [x] **Alertas** como código en `observabilidad/grafana/alertas/`: tasa de error > 5 % (5 min), latencia p95 > 3 s (10 min) y gasto mensual proyectado > 50 USD. Probadas con `make caos`, `make lento` y tráfico; ver `docs/aprendizaje.md`, sección 10.
+- [ ] **Contact point de Telegram:** ya está configurado y probado con el receptor local. Te falta crear el bot y activarlo: sigue los pasos de `.env.ejemplo` y confirma con `make alerta-prueba`.
+- [x] **Runbooks** en `docs/runbooks/`: uno por alerta, con diagnóstico (PromQL, TraceQL, LogQL) y mitigación.
+- [ ] **Alerta de telemetría ausente:** si el agente se cae, las tres alertas quedan en OK por falta de datos. Crea una regla que se dispare cuando el agente deja de enviar métricas por 2 min. Pista: con poco tráfico no hay series nuevas, así que conviene un indicador que el agente exporte siempre (un gauge `agente.activo`, por ejemplo). Pruébala con `docker compose stop agente`.
 - [ ] **Burn rate del SLO:** alerta de "error budget consumiéndose rápido" (ventanas de 1 h y 5 min, factor 14,4). Busca "multiwindow multi-burn-rate alerts" del libro de SRE de Google.
 - [ ] **Evaluador** (`evaluador/`): job que cada minuto toma respuestas recientes y las puntúa con reglas (¿cita fuente?, ¿filtra datos internos?, ¿la respuesta coincide con la herramienta?). Publica `evaluador.calidad` y mide la tasa de falsos positivos del detector de injection (ver `test_limite_de_las_reglas_simples`).
 - [ ] **Locust** en lugar de `scripts/trafico.py`, con perfiles: normal, pico y ataque.

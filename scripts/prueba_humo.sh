@@ -1,23 +1,27 @@
 #!/usr/bin/env bash
 # Prueba de humo de punta a punta: con el stack arriba (docker compose up -d --wait),
-# verifica que el agente responde y que su telemetría llega a Prometheus, Tempo y Grafana.
+# verifica que el agente responde, que su telemetría llega a Prometheus, Tempo y Grafana,
+# y que las alertas cargan, se evalúan sin error y sus notificaciones llegan al receptor.
 set -euo pipefail
 
 AGENTE="http://127.0.0.1:${AGENTE_PUERTO:-8010}"
 GRAFANA="http://127.0.0.1:3000"
 PROMETHEUS="http://127.0.0.1:9090"
+RECEPTOR="http://127.0.0.1:${RECEPTOR_PUERTO:-8020}"
 
 ok() { printf '  \033[32m✔\033[0m %s\n' "$1"; }
 falla() { printf '  \033[31m✘\033[0m %s\n' "$1"; exit 1; }
 
-# Reintenta un comando hasta 60 s (la telemetría se exporta cada 10 s).
+# Reintenta un comando cada 2 s (la telemetría se exporta cada 10 s).
+# Por defecto hasta 60 s; INTENTOS=60 esperar ... da 120 s.
 esperar() {
   local descripcion=$1; shift
-  for _ in $(seq 1 30); do
+  local intentos=${INTENTOS:-30}
+  for _ in $(seq 1 "$intentos"); do
     if "$@" >/dev/null 2>&1; then ok "$descripcion"; return 0; fi
     sleep 2
   done
-  falla "$descripcion (no ocurrió en 60 s)"
+  falla "$descripcion (no ocurrió en $((intentos * 2)) s)"
 }
 
 echo "Agente"
@@ -41,5 +45,28 @@ esperar "las métricas llegaron a Prometheus" hay_metrica
 esperar "la traza $trace_id llegó a Tempo" curl -sf "$GRAFANA/api/datasources/proxy/uid/tempo/api/traces/$trace_id"
 hay_dashboards() { curl -sf "$GRAFANA/api/search?tag=torre-control-ia" | grep -q torre-vision-general; }
 esperar "Grafana cargó los dashboards" hay_dashboards
+
+echo "Alertas"
+reglas_cargadas() {
+  local reglas; reglas=$(curl -sf "$GRAFANA/api/v1/provisioning/alert-rules")
+  for uid in torre-tasa-error torre-latencia-p95 torre-gasto-proyectado; do
+    grep -q "\"uid\":\"$uid\"" <<<"$reglas" || return 1
+  done
+}
+esperar "Grafana cargó las 3 reglas de alerta" reglas_cargadas
+# health = ok cuando la consulta PromQL corrió bien en la última evaluación (cada 1 min).
+reglas_sanas() {
+  curl -sf "$GRAFANA/api/prometheus/grafana/api/v1/rules" | python3 -c '
+import json, sys
+reglas = [r for g in json.load(sys.stdin)["data"]["groups"] for r in g["rules"]]
+sys.exit(not (len(reglas) == 3 and all(r["health"] == "ok" for r in reglas)))'
+}
+INTENTOS=60 esperar "las 3 reglas se evalúan sin error" reglas_sanas
+# Una marca única por corrida, para no confundirla con una notificación vieja.
+marca="humo-$(date +%s)-$$"
+python3 scripts/alertas.py probar --nota "$marca" >/dev/null && ok "Grafana aceptó la notificación de prueba" \
+  || falla "la notificación de prueba falló: python3 scripts/alertas.py probar"
+llego_notificacion() { curl -sf "$RECEPTOR/alertas" | grep -q "$marca"; }
+esperar "la notificación llegó al receptor local" llego_notificacion
 
 echo "Todo bien."

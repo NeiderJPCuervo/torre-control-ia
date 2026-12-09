@@ -67,7 +67,7 @@ El costo de un LLM depende de los tokens. Un detalle clave que muestra el dashbo
 ## 8. CI (`.github/workflows/ci.yml`)
 
 1. **Calidad:** ruff (lint y formato), comprobación de que los dashboards JSON coinciden con `generar.py`, y las 40 pruebas.
-2. **Humo:** levanta todo con Docker Compose y corre `scripts/prueba_humo.sh`, que verifica que la telemetría **de verdad** llega a Prometheus, Tempo y Grafana.
+2. **Humo:** levanta todo con Docker Compose y corre `scripts/prueba_humo.sh`. Verifica que la telemetría **de verdad** llega a Prometheus, Tempo y Grafana, que las 3 reglas de alerta cargan y se evalúan sin error, y que una notificación de prueba llega al receptor local.
 
 **Pregunta:** *¿Qué prueba la prueba de humo que no prueban las unitarias?* Que las piezas funcionan juntas: red entre contenedores, puertos, versiones, exportadores y provisioning de Grafana.
 
@@ -75,8 +75,55 @@ El costo de un LLM depende de los tokens. Un detalle clave que muestra el dashbo
 
 - Con `filterwarnings = error`, pytest detectó que `asegurar_base` dejaba conexiones SQLite abiertas. Se arregló con `contextlib.closing`.
 - La prueba de humo detectó que `/metrics` respondía con una redirección 307. Se cambió por una ruta directa.
+- Al probar las alertas, `make caos` seguido de `make trafico` no producía errores. Causa: `docker compose run` arranca las dependencias y **recreó el agente** con la configuración por defecto, sin fallas. Se arregló con `--no-deps`. La pista fue mirar `env` dentro del contenedor en vez de suponer.
 
 Cuéntalos en la entrevista: muestran que verificas lo que construyes, también lo que escribe la IA.
+
+## 10. Alertas (`observabilidad/grafana/alertas/`)
+
+### Qué alertar
+
+**Alerta por síntomas, no por causas.** Las tres reglas miden lo que siente el usuario o lo que llega en la factura: errores, lentitud y gasto. "CPU al 90 %" no es una alerta: si nadie lo nota, no hay que despertar a nadie. Las causas se buscan después, con dashboards, trazas y logs (los runbooks dicen dónde).
+
+### Anatomía de una regla
+
+```
+A: consulta PromQL instantánea  →  C: umbral (A > 0.05)  →  for: 5m  →  notificación
+```
+
+- **Ventana** (`rate(...[5m])`): cuánto historial se promedia. Si es corta, la alerta es nerviosa; si es larga, es lenta.
+- **`for`**: cuánto tiempo seguido debe cumplirse la condición. Mientras tanto la alerta está en *Pending* y no avisa. Filtra picos de un minuto.
+- **Tiempo de detección**: es la suma de varias esperas. Primero se llena la ventana, luego corre el `for`, luego el intervalo de evaluación (1 min) y al final el `group_wait` (30 s). En la prueba con fallas, la alerta de errores pasó a *Firing* 6,4 min después de que empezaron, y la de latencia, 10,4 min después.
+- **Sin datos** (`noDataState: OK`): sin tráfico, errores / total = 0 / 0, que no es un número. Eso no es un error del agente. La consecuencia: **si el agente se cae del todo, estas alertas no suenan.** Para eso hace falta otra alerta que vigile la ausencia de telemetría, y queda en la hoja de ruta.
+- **Severidad**: crítica (errores) o advertencia (latencia y gasto). La política de notificación usa la etiqueta `severidad` para repetir las críticas cada hora y las demás cada 4 h.
+
+### Cómo llegan las notificaciones
+
+```
+regla → política (agrupa y decide a quién) → contact point "torre-alertas" → receptor local + Telegram
+```
+
+- **Agrupar** (`group_by: [grafana_folder, alertname]`): si fallan 10 series de la misma regla, llega un mensaje, no 10.
+- El **receptor local** (`scripts/receptor_alertas.py`) es un servidor webhook de unas 100 líneas, solo con la biblioteca estándar. Sirve para probar sin cuentas y para el CI, que verifica que una notificación de prueba llega de verdad.
+- **Telegram** se activa con `compose.telegram.yaml` y la variable `COMPOSE_FILE` en `.env`. El token vive en `.env` (ignorado por git) y Grafana lo recibe como variable de entorno. En Kubernetes iría en un Secret.
+
+### Alertas como código (provisioning)
+
+Las reglas, el contact point, la política y las plantillas son YAML que Grafana carga al iniciar. Ventajas: se revisan en un PR, se versionan y se recrean idénticas en otra máquina. En la interfaz aparecen como *provisioned* y no se pueden editar allí, porque el archivo manda.
+
+Detalles que se aprendieron probando:
+
+- Grafana 13 reemplaza `${VARIABLE}` por variables de entorno en los contact points, pero no en las reglas. Por eso `{{ $values.A.Value }}` se escribe tal cual en las anotaciones.
+- El provisioning agrega y actualiza, pero **no borra**. Si quitas Telegram, el receptor seguiría guardado en la base de datos de Grafana. Por eso `contactos.yaml` tiene `deleteContactPoints`.
+- La API para probar contact points cambió en Grafana 13 a `/apis/notifications.alerting.grafana.app/...`. `scripts/alertas.py probar` la usa.
+- Telegram con `parse_mode: None`: en modo HTML, un `<` o un `&` en el mensaje hace que Telegram lo rechace.
+
+### Preguntas de entrevista
+
+- *¿Por qué `for: 5m` y no avisar apenas se cruza el umbral?* Porque un pico de un minuto no merece despertar a nadie. Cada alerta que no requiere acción entrena a la gente a ignorarlas (fatiga de alertas).
+- *¿Qué pasa si se cae el servicio que reporta los errores?* Sin datos, la regla queda en OK. Hay que vigilar también la ausencia de telemetría, o hacer pruebas sintéticas desde afuera (blackbox).
+- *¿Por qué la proyección de gasto usa 1 h y no 1 min?* Con 1 min, una ráfaga de 30 s se multiplicaría por todo el mes. Más ventana es más estabilidad a cambio de reaccionar más lento.
+- *¿Umbral fijo o burn rate?* El umbral fijo (5 %) es fácil de entender, pero no dice cuánto del error budget estás gastando. Las alertas de burn rate con varias ventanas (siguiente tarea de la hoja de ruta) avisan rápido si el presupuesto se va a acabar en horas, y despacio si se va a acabar en semanas.
 
 ## Dependencias
 

@@ -45,6 +45,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: compose.telegram.yaml combina bien con compose.yaml
+        env:
+          TELEGRAM_BOT_TOKEN: token-de-prueba
+          TELEGRAM_CHAT_ID: "1"
+        run: docker compose -f compose.yaml -f compose.telegram.yaml config --quiet
       - name: Levantar el stack
         run: docker compose up -d --build --wait
       - name: Prueba de humo

@@ -1,0 +1,27 @@
+# Contact point: a dónde manda Grafana las notificaciones.
+#
+# Por defecto solo al receptor local (servicio receptor-alertas de compose), que
+# no necesita cuentas ni llaves y sirve para el CI.
+#
+# Para recibirlas también en Telegram, el archivo telegram/contactos.yaml reemplaza
+# a este (ver compose.telegram.yaml y el README).
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: torre-alertas
+    receivers:
+      - uid: torre-receptor-local
+        type: webhook
+        disableResolveMessage: false
+        settings:
+          url: http://receptor-alertas:8080/alertas
+          httpMethod: POST
+          title: '{{ template "torre.titulo" . }}'
+          message: '{{ template "torre.mensaje" . }}'
+
+# Si antes activaste Telegram y luego lo quitas, esto lo borra de la base de datos
+# de Grafana (el provisioning agrega y actualiza, pero no borra por su cuenta).
+deleteContactPoints:
+  - orgId: 1
+    uid: torre-telegram

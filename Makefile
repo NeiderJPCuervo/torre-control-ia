@@ -4,7 +4,7 @@ VENV := agente/.venv
 PY := $(VENV)/bin/python
 
 ayuda: ## Muestra esta ayuda
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-15s %s\n", $$1, $$2}'
 
 venv: ## Crea el entorno virtual local con las dependencias de desarrollo
 	python3 -m venv $(VENV) && $(VENV)/bin/pip install -q -r agente/requirements-dev.txt
@@ -21,7 +21,8 @@ arriba: ## Levanta agente + observabilidad
 	@echo "Agente: http://127.0.0.1:8010/docs   Grafana: http://127.0.0.1:3000"
 
 trafico: ## Genera 2 minutos de tráfico (SEGUNDOS=300 make trafico para más)
-	docker compose --profile trafico run --rm trafico
+	@# --no-deps: sin él, compose recrea el agente con la config por defecto y borra lo que puso make caos.
+	docker compose --profile trafico run --rm --no-deps trafico
 
 humo: ## Prueba de humo de punta a punta con el stack arriba
 	bash scripts/prueba_humo.sh
@@ -29,8 +30,20 @@ humo: ## Prueba de humo de punta a punta con el stack arriba
 caos: ## Reinicia el agente con 30 % de fallas en herramientas y 5 % en el modelo
 	FALLA_HERRAMIENTA=0.3 FALLA_LLM=0.05 docker compose up -d --wait agente
 
-calma: ## Quita la inyección de fallas
+lento: ## Reinicia el agente 3 veces más lento (dispara la alerta de latencia)
+	LATENCIA_FACTOR=3 docker compose up -d --wait agente
+
+calma: ## Quita la inyección de fallas y la lentitud
 	docker compose up -d --wait agente
+
+alertas: ## Estado de cada alerta y últimas notificaciones recibidas
+	python3 scripts/alertas.py estado
+
+alerta-prueba: ## Envía una notificación de prueba (receptor local y Telegram si está activo)
+	python3 scripts/alertas.py probar
+
+telegram-chat: ## Muestra tu chat_id de Telegram (lee TELEGRAM_BOT_TOKEN de .env)
+	python3 scripts/alertas.py telegram-chat
 
 abajo: ## Apaga todo (los datos de observabilidad se conservan)
 	docker compose down
@@ -38,4 +51,4 @@ abajo: ## Apaga todo (los datos de observabilidad se conservan)
 limpiar: ## Apaga todo y borra los datos de observabilidad
 	docker compose down -v
 
-.PHONY: ayuda venv pruebas dashboards arriba trafico humo caos calma abajo limpiar
+.PHONY: ayuda venv pruebas dashboards arriba trafico humo caos lento calma alertas alerta-prueba telegram-chat abajo limpiar
