@@ -66,8 +66,8 @@ El costo de un LLM depende de los tokens. Un detalle clave que muestra el dashbo
 
 ## 8. CI (`.github/workflows/ci.yml`)
 
-1. **Calidad:** ruff (lint y formato), comprobación de que los dashboards JSON coinciden con `generar.py`, y las 40 pruebas.
-2. **Humo:** levanta todo con Docker Compose y corre `scripts/prueba_humo.sh`. Verifica que la telemetría **de verdad** llega a Prometheus, Tempo y Grafana, que las 3 reglas de alerta cargan y se evalúan sin error, y que una notificación de prueba llega al receptor local.
+1. **Calidad:** ruff (lint y formato), comprobación de que los dashboards JSON coinciden con `generar.py`, y las pruebas con pytest.
+2. **Humo:** levanta todo con Docker Compose y corre `scripts/prueba_humo.sh`. Verifica que la telemetría **de verdad** llega a Prometheus, Tempo y Grafana, que las reglas de alerta cargan y se evalúan sin error, y que una notificación de prueba llega al receptor local.
 
 **Pregunta:** *¿Qué prueba la prueba de humo que no prueban las unitarias?* Que las piezas funcionan juntas: red entre contenedores, puertos, versiones, exportadores y provisioning de Grafana.
 
@@ -83,7 +83,7 @@ Cuéntalos en la entrevista: muestran que verificas lo que construyes, también 
 
 ### Qué alertar
 
-**Alerta por síntomas, no por causas.** Las tres reglas miden lo que siente el usuario o lo que llega en la factura: errores, lentitud y gasto. "CPU al 90 %" no es una alerta: si nadie lo nota, no hay que despertar a nadie. Las causas se buscan después, con dashboards, trazas y logs (los runbooks dicen dónde).
+**Alerta por síntomas, no por causas.** Las reglas miden lo que siente el usuario o lo que llega en la factura: errores, lentitud, gasto y, como red de seguridad, si el agente sigue reportando. "CPU al 90 %" no es una alerta: si nadie lo nota, no hay que despertar a nadie. Las causas se buscan después, con dashboards, trazas y logs (los runbooks dicen dónde).
 
 ### Anatomía de una regla
 
@@ -94,7 +94,7 @@ A: consulta PromQL instantánea  →  C: umbral (A > 0.05)  →  for: 5m  →  n
 - **Ventana** (`rate(...[5m])`): cuánto historial se promedia. Si es corta, la alerta es nerviosa; si es larga, es lenta.
 - **`for`**: cuánto tiempo seguido debe cumplirse la condición. Mientras tanto la alerta está en *Pending* y no avisa. Filtra picos de un minuto.
 - **Tiempo de detección**: es la suma de varias esperas. Primero se llena la ventana, luego corre el `for`, luego el intervalo de evaluación (1 min) y al final el `group_wait` (30 s). En la prueba con fallas, la alerta de errores pasó a *Firing* 6,4 min después de que empezaron, y la de latencia, 10,4 min después.
-- **Sin datos** (`noDataState: OK`): sin tráfico, errores / total = 0 / 0, que no es un número. Eso no es un error del agente. La consecuencia: **si el agente se cae del todo, estas alertas no suenan.** Para eso hace falta otra alerta que vigile la ausencia de telemetría, y queda en la hoja de ruta.
+- **Sin datos** (`noDataState: OK`): sin tráfico, errores / total = 0 / 0, que no es un número. Eso no es un error del agente. La consecuencia: **si el agente se cae del todo, estas alertas no suenan.** Por eso existe la cuarta regla, *Agente sin telemetría*, que vigila el latido `agente.activo`: un gauge que siempre vale 1 y se exporta cada 10 s aunque no haya tráfico. Sin latido no se distingue "vivo sin tráfico" de "caído". La regla usa `last_over_time(...[1m])` porque las series que llegan por OTLP no se marcan como viejas: Prometheus seguiría viendo la última muestra durante 5 min.
 - **Severidad**: crítica (errores) o advertencia (latencia y gasto). La política de notificación usa la etiqueta `severidad` para repetir las críticas cada hora y las demás cada 4 h.
 
 ### Cómo llegan las notificaciones
@@ -121,7 +121,7 @@ Detalles que se aprendieron probando:
 ### Preguntas de entrevista
 
 - *¿Por qué `for: 5m` y no avisar apenas se cruza el umbral?* Porque un pico de un minuto no merece despertar a nadie. Cada alerta que no requiere acción entrena a la gente a ignorarlas (fatiga de alertas).
-- *¿Qué pasa si se cae el servicio que reporta los errores?* Sin datos, la regla queda en OK. Hay que vigilar también la ausencia de telemetría, o hacer pruebas sintéticas desde afuera (blackbox).
+- *¿Qué pasa si se cae el servicio que reporta los errores?* Sin datos, la regla queda en OK. Por eso hay una alerta de telemetría ausente basada en un latido. *¿Y si se cae Grafana?* Nadie evalúa nada: hace falta un *dead man's switch* (una alerta siempre encendida que un servicio externo vigila) o pruebas sintéticas desde afuera (blackbox).
 - *¿Por qué la proyección de gasto usa 1 h y no 1 min?* Con 1 min, una ráfaga de 30 s se multiplicaría por todo el mes. Más ventana es más estabilidad a cambio de reaccionar más lento.
 - *¿Umbral fijo o burn rate?* El umbral fijo (5 %) es fácil de entender, pero no dice cuánto del error budget estás gastando. Las alertas de burn rate con varias ventanas (siguiente tarea de la hoja de ruta) avisan rápido si el presupuesto se va a acabar en horas, y despacio si se va a acabar en semanas.
 

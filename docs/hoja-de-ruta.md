@@ -13,7 +13,7 @@ Haz una tarea por rama y abre un PR para cada una: así el historial de GitHub m
 - [x] **Alertas** como código en `observabilidad/grafana/alertas/`: tasa de error > 5 % (5 min), latencia p95 > 3 s (10 min) y gasto mensual proyectado > 50 USD. Probadas con `make caos`, `make lento` y tráfico; ver `docs/aprendizaje.md`, sección 10.
 - [x] **Contact point de Telegram:** bot creado y activado con `compose.telegram.yaml`; `make alerta-prueba` llega al celular. El token vive solo en `.env`.
 - [x] **Runbooks** en `docs/runbooks/`: uno por alerta, con diagnóstico (PromQL, TraceQL, LogQL) y mitigación.
-- [ ] **Alerta de telemetría ausente:** si el agente se cae, las tres alertas quedan en OK por falta de datos. Crea una regla que se dispare cuando el agente deja de enviar métricas por 2 min. Pista: con poco tráfico no hay series nuevas, así que conviene un indicador que el agente exporte siempre (un gauge `agente.activo`, por ejemplo). Pruébala con `docker compose stop agente`.
+- [x] **Alerta de telemetría ausente:** gauge `agente.activo` (latido cada 10 s, haya tráfico o no) y regla que se dispara si falta 2 min. Probada con `docker compose stop agente`.
 - [ ] **Burn rate del SLO:** alerta de "error budget consumiéndose rápido" (ventanas de 1 h y 5 min, factor 14,4). Busca "multiwindow multi-burn-rate alerts" del libro de SRE de Google.
 - [ ] **Evaluador** (`evaluador/`): job que cada minuto toma respuestas recientes y las puntúa con reglas (¿cita fuente?, ¿filtra datos internos?, ¿la respuesta coincide con la herramienta?). Publica `evaluador.calidad` y mide la tasa de falsos positivos del detector de injection (ver `test_limite_de_las_reglas_simples`).
 - [ ] **Locust** en lugar de `scripts/trafico.py`, con perfiles: normal, pico y ataque.

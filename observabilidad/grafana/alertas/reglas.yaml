@@ -138,3 +138,45 @@ groups:
           description: >-
             Proyección mensual: {{ printf "%.2f" $values.A.Value }} USD (presupuesto 50 USD).
           runbook_url: https://github.com/NeiderJPCuervo/torre-control-ia/blob/main/docs/runbooks/gasto-proyectado.md
+
+      # ¿Quién vigila al vigilado? Si el agente se cae, las reglas de arriba quedan en OK
+      # por falta de datos. Esta mira el latido (agente.activo), que se exporta cada 10 s
+      # aunque no haya tráfico.
+      - uid: torre-telemetria-ausente
+        title: Agente sin telemetría
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              range: false
+              # last_over_time de 1 min: las series que llegan por OTLP no se marcan como
+              # viejas, y sin esto Prometheus las seguiría viendo 5 min después de morir.
+              # "or vector(0)" da 0 en vez de "sin datos" cuando el agente no reporta.
+              expr: >-
+                count(last_over_time(agente_activo{service_name="agente-ferreteria"}[1m])) or vector(0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: Alerting
+        execErrState: Error
+        for: 2m
+        labels:
+          severidad: critica
+          servicio: agente-ferreteria
+        annotations:
+          __dashboardUid__: torre-vision-general
+          __panelId__: "2"
+          summary: El agente dejó de enviar telemetría. Puede estar caído o sin conexión al collector.
+          description: >-
+            Instancias del agente reportando en el último minuto: {{ $values.A.Value }}
+            (se espera al menos 1, sostenido 2 min).
+          runbook_url: https://github.com/NeiderJPCuervo/torre-control-ia/blob/main/docs/runbooks/telemetria-ausente.md
