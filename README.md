@@ -45,13 +45,14 @@ make calma                  # vuelve a la normalidad
 
 ## Alertas
 
-Tres reglas como código en [`observabilidad/grafana/alertas/`](observabilidad/grafana/alertas/), cada una con su [runbook](docs/runbooks/):
+Cuatro reglas como código en [`observabilidad/grafana/alertas/`](observabilidad/grafana/alertas/), cada una con su [runbook](docs/runbooks/):
 
 | Alerta | Se dispara cuando |
 |---|---|
 | Tasa de error alta (crítica) | más del 5 % de errores durante 5 min |
 | Latencia p95 alta | p95 mayor que 3 s durante 10 min |
 | Gasto mensual proyectado alto | el ritmo de la última hora proyecta más de 50 USD al mes |
+| Agente sin telemetría (crítica) | el agente deja de enviar su latido durante 2 min (caído o sin conexión) |
 
 Por defecto las notificaciones llegan a un receptor local (`docker compose logs -f receptor-alertas`), sin cuentas.
 
@@ -80,7 +81,7 @@ Detalle en [docs/arquitectura.md](docs/arquitectura.md). Decisiones en [docs/adr
 
 ```bash
 make venv        # entorno virtual con dependencias de desarrollo
-make pruebas     # ruff + 40 pruebas (lo mismo que el CI)
+make pruebas     # ruff + 41 pruebas (lo mismo que el CI)
 make humo        # prueba de punta a punta con el stack arriba
 make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.py
 ```
@@ -103,4 +104,4 @@ Fase 1 de 4 terminada; fase 2 en curso (alertas y runbooks listos). Siguientes p
 
 ## English summary
 
-**AI Control Tower** is an observability and operations platform for AI agents. A demo hardware-store agent (FastAPI, tool calling over SQLite) emits OpenTelemetry traces, metrics and logs following the GenAI semantic conventions. These go to an OTel Collector → Prometheus, Tempo and Loki → Grafana, with dashboards defined as code: golden signals, SLOs, per-conversation traces, token usage, USD cost and blocked prompt-injection attempts. A simulated LLM provider is the default, so the whole stack runs on a 6 GB laptop and in CI at no cost; Ollama and Claude providers are on the roadmap. Alert rules, contact points and notification policies are provisioned as code too (error rate, p95 latency and projected monthly spend), each with a runbook, delivered to Telegram and to a local webhook receiver used in CI. CI runs lint, 40 tests and an end-to-end smoke test that checks telemetry actually reaches each backend and that a test notification is delivered. Next: SLO burn-rate alerts, Kubernetes (k3d + Kustomize), supply-chain checks (Trivy, SBOM) and Terraform on a cloud VM.
+**AI Control Tower** is an observability and operations platform for AI agents. A demo hardware-store agent (FastAPI, tool calling over SQLite) emits OpenTelemetry traces, metrics and logs following the GenAI semantic conventions. These go to an OTel Collector → Prometheus, Tempo and Loki → Grafana, with dashboards defined as code: golden signals, SLOs, per-conversation traces, token usage, USD cost and blocked prompt-injection attempts. A simulated LLM provider is the default, so the whole stack runs on a 6 GB laptop and in CI at no cost; Ollama and Claude providers are on the roadmap. Alert rules, contact points and notification policies are provisioned as code too (error rate, p95 latency, projected monthly spend and missing telemetry), each with a runbook, delivered to Telegram and to a local webhook receiver used in CI. CI runs lint, 41 tests and an end-to-end smoke test that checks telemetry actually reaches each backend and that a test notification is delivered. Next: SLO burn-rate alerts, Kubernetes (k3d + Kustomize), supply-chain checks (Trivy, SBOM) and Terraform on a cloud VM.

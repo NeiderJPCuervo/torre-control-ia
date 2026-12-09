@@ -16,7 +16,7 @@ import logging
 import os
 
 from opentelemetry import metrics, trace
-from opentelemetry.metrics import Meter
+from opentelemetry.metrics import CallbackOptions, Meter, Observation
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import MetricReader, PeriodicExportingMetricReader
 from opentelemetry.sdk.resources import Resource
@@ -80,6 +80,24 @@ def configurar(
     trace.set_tracer_provider(proveedor_trazas)
     metrics.set_meter_provider(proveedor_metricas)
     _proveedores.extend([proveedor_trazas, proveedor_metricas])
+    _registrar_latido(proveedor_metricas.get_meter(ALCANCE, __version__))
+
+
+def _latido(_opciones: CallbackOptions) -> list[Observation]:
+    return [Observation(1)]
+
+
+def _registrar_latido(meter: Meter) -> None:
+    """Gauge que siempre vale 1 y se exporta en cada ciclo, haya tráfico o no.
+
+    Sin él, un agente vivo pero sin solicitudes no envía ninguna serie, y no se
+    puede distinguir de un agente caído. La alerta de telemetría ausente lo vigila.
+    """
+    meter.create_observable_gauge(
+        "agente.activo",
+        callbacks=[_latido],
+        description="1 mientras el proceso del agente está vivo y exportando métricas",
+    )
 
 
 def _configurar_logs(recurso: Resource) -> None:

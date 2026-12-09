@@ -7,6 +7,7 @@ Un runbook por alerta. Cada notificación trae el enlace al suyo (`runbook_url`)
 | Tasa de error alta | crítica | errores > 5 % de las solicitudes (ventana de 5 min), durante 5 min | [tasa-de-error.md](tasa-de-error.md) |
 | Latencia p95 alta | advertencia | p95 > 3 s (ventana de 5 min), durante 10 min | [latencia-p95.md](latencia-p95.md) |
 | Gasto mensual proyectado alto | advertencia | el ritmo de gasto de la última hora proyecta > 50 USD al mes, durante 10 min | [gasto-proyectado.md](gasto-proyectado.md) |
+| Agente sin telemetría | crítica | el agente no envía su latido en 1 min, durante 2 min | [telemetria-ausente.md](telemetria-ausente.md) |
 
 Las reglas están en [`observabilidad/grafana/alertas/reglas.yaml`](../../observabilidad/grafana/alertas/reglas.yaml).
 
@@ -28,6 +29,8 @@ SEGUNDOS=900 make trafico
 make alertas       # estado de cada regla y notificaciones recibidas
 make calma         # quita todo; las alertas se resuelven solas
 ```
+
+Para la alerta de telemetría ausente: `docker compose stop agente` y, al terminar, `docker compose start agente`.
 
 `make caos` y `make lento` se reemplazan entre sí. Para tener fallas y lentitud a la vez:
 
