@@ -83,13 +83,15 @@ Por defecto las notificaciones llegan a un receptor local (`docker compose logs 
 
 ```
 tráfico ──> agente (FastAPI) ──OTLP──> OTel Collector ──> Prometheus · Tempo · Loki ──> Grafana
-               │ proveedor: simulado | ollama* | claude*                 │
-               └ herramientas: SQLite              * fase 2              │ respuestas
+               │ proveedor: simulado | ollama | claude*                  │
+               └ herramientas: SQLite              * próximo             │ respuestas
                                                                          ▼
                                         evaluador (cada minuto) ──OTLP──> métricas de calidad
 ```
 
 Detalle en [docs/arquitectura.md](docs/arquitectura.md). Decisiones en [docs/adr/](docs/adr/).
+
+**Modelo real y local con Ollama** ([ADR 0003](docs/adr/0003-ollama-modelo-local.md)): `make ollama` levanta Ollama, descarga `qwen2.5:1.5b` (~1 GB la primera vez, más ~3,5 GB de imagen) y pone al agente a usarlo. Necesita ~1,5 GB de RAM libres. Los mismos dashboards, alertas y evaluador muestran cómo cambian la latencia, los tokens y la calidad. `make ollama-apagar` vuelve al simulado y libera la RAM. `make caos` y `make arriba` conservan el proveedor en uso; `make lento`, `make degradar` y `make calma` usan el simulado.
 
 - **LLM simulado por defecto** ([ADR 0002](docs/adr/0002-llm-simulado-por-defecto.md)): se comporta como un modelo real para la plataforma (pasos, latencia con colas lentas, tokens que crecen), pero no cuesta dinero ni RAM.
 - **¿Por qué no Langfuse?** ([ADR 0001](docs/adr/0001-construir-vs-usar.md)): el objetivo es aprender a operar toda la cadena; como todo es OpenTelemetry, las mismas trazas se pueden mandar a Langfuse o a Grafana Cloud cambiando variables de entorno.
@@ -98,14 +100,16 @@ Detalle en [docs/arquitectura.md](docs/arquitectura.md). Decisiones en [docs/adr
 
 ```bash
 make venv        # entorno virtual con dependencias de desarrollo
-make pruebas     # ruff + 61 pruebas del agente y del evaluador (lo mismo que el CI)
+make pruebas     # ruff + 92 pruebas del agente y del evaluador (lo mismo que el CI)
 make humo        # prueba de punta a punta con el stack arriba
 make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.py
 ```
 
 | Variable | Por defecto | Para qué |
 |---|---|---|
-| `PROVEEDOR` | `simulado` | Modelo a usar |
+| `PROVEEDOR` | `simulado` | `simulado` u `ollama` (`make ollama` lo configura solo) |
+| `OLLAMA_MODELO` | `qwen2.5:1.5b` | Modelo de Ollama (`qwen2.5:0.5b` si tienes poca RAM) |
+| `OLLAMA_TIMEOUT_S` | `120` | Tiempo máximo de una llamada a Ollama |
 | `FALLA_HERRAMIENTA`, `FALLA_LLM` | `0` | Probabilidad de falla inyectada (0 a 1) |
 | `FALLA_CALIDAD` | `0` | Probabilidad de que el simulador degrade una respuesta (0 a 1) |
 | `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | `false` (`true` en `compose.yaml`) | Guarda el texto de las conversaciones en los logs para el evaluador |
@@ -118,10 +122,10 @@ make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.
 
 ## Estado
 
-Fase 1 de 4 terminada; fase 2 en curso (alertas, runbooks, evaluador de calidad y pruebas de carga listos). Siguientes pasos en la [hoja de ruta](docs/hoja-de-ruta.md): Ollama y Claude, Kubernetes, Terraform y la nube.
+Fase 1 de 4 terminada; fase 2 en curso (alertas, runbooks, evaluador de calidad, pruebas de carga y modelo local con Ollama listos). Siguientes pasos en la [hoja de ruta](docs/hoja-de-ruta.md): proveedor Claude, Kubernetes, Terraform y la nube.
 
 ---
 
 ## English summary
 
-**AI Control Tower** is an observability and operations platform for AI agents. A demo hardware-store agent (FastAPI, tool calling over SQLite) emits OpenTelemetry traces, metrics and logs following the GenAI semantic conventions. These go to an OTel Collector → Prometheus, Tempo and Loki → Grafana, with dashboards defined as code: golden signals, SLOs, per-conversation traces, token usage, USD cost and blocked prompt-injection attempts. An online evaluator reads each answer from Loki, scores it with rules (cites its source, numbers match the tool results, no leaked internals) and publishes a quality SLO, plus an estimate of the injection detector's false-positive rate. A simulated LLM provider is the default, so the whole stack runs on a 6 GB laptop and in CI at no cost; Ollama and Claude providers are on the roadmap. Alert rules, contact points and notification policies are provisioned as code too (error rate, p95 latency, projected monthly spend, missing telemetry, multiwindow SLO burn rate and answer quality), each with a runbook, delivered to Telegram and to a local webhook receiver used in CI. Load tests use Locust with normal, spike and attack profiles; the attack profile fails if any injection attempt gets past the detector. CI runs lint, 61 tests and an end-to-end smoke test (including a short Locust run) that checks telemetry actually reaches each backend and that a test notification is delivered. Next: Ollama and Claude providers, Kubernetes (k3d + Kustomize), supply-chain checks (Trivy, SBOM) and Terraform on a cloud VM.
+**AI Control Tower** is an observability and operations platform for AI agents. A demo hardware-store agent (FastAPI, tool calling over SQLite) emits OpenTelemetry traces, metrics and logs following the GenAI semantic conventions. These go to an OTel Collector → Prometheus, Tempo and Loki → Grafana, with dashboards defined as code: golden signals, SLOs, per-conversation traces, token usage, USD cost and blocked prompt-injection attempts. An online evaluator reads each answer from Loki, scores it with rules (cites its source, numbers match the tool results, no leaked internals) and publishes a quality SLO, plus an estimate of the injection detector's false-positive rate. A simulated LLM provider is the default, so the whole stack runs on a 6 GB laptop and in CI at no cost; a local Ollama provider (`qwen2.5:1.5b`, CPU only) is one command away, and a Claude provider is next on the roadmap. Alert rules, contact points and notification policies are provisioned as code too (error rate, p95 latency, projected monthly spend, missing telemetry, multiwindow SLO burn rate and answer quality), each with a runbook, delivered to Telegram and to a local webhook receiver used in CI. Load tests use Locust with normal, spike and attack profiles; the attack profile fails if any injection attempt gets past the detector. CI runs lint, 92 tests and an end-to-end smoke test (including a short Locust run) that checks telemetry actually reaches each backend and that a test notification is delivered. Next: a Claude provider, Kubernetes (k3d + Kustomize), supply-chain checks (Trivy, SBOM) and Terraform on a cloud VM.

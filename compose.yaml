@@ -13,6 +13,10 @@ services:
     image: torre-control-ia/agente:local
     environment:
       PROVEEDOR: ${PROVEEDOR:-simulado}
+      # Solo con PROVEEDOR=ollama (make ollama).
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODELO: ${OLLAMA_MODELO:-qwen2.5:1.5b}
+      OLLAMA_TIMEOUT_S: ${OLLAMA_TIMEOUT_S:-120}
       FALLA_HERRAMIENTA: ${FALLA_HERRAMIENTA:-0}
       FALLA_LLM: ${FALLA_LLM:-0}
       FALLA_CALIDAD: ${FALLA_CALIDAD:-0}
@@ -101,6 +105,29 @@ services:
     mem_limit: 64m
     restart: unless-stopped
 
+  # Modelo local con Ollama (solo CPU). Opcional: `make ollama` lo levanta, descarga el
+  # modelo y reinicia el agente con PROVEEDOR=ollama. `make ollama-apagar` libera la RAM.
+  ollama:
+    profiles: ["ollama"]
+    image: ollama/ollama:0.40.21
+    environment:
+      # En CPU es mejor atender de a una solicitud: dos a la vez se reparten los núcleos
+      # y las dos tardan el doble. El resto espera en cola (se ve en la latencia).
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - modelos-ollama:/root/.ollama # los modelos descargados no se pierden al recrear
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    # qwen2.5:1.5b ocupa ~1,2 GB con 4.096 tokens de contexto.
+    mem_limit: 2560m
+    restart: unless-stopped
+
   # Pruebas de carga con Locust (carga/locustfile.py), sin interfaz: `make trafico`.
   # PERFIL=normal|pico|ataque, SEGUNDOS de duración y USUARIOS simultáneos.
   trafico:
@@ -138,3 +165,4 @@ services:
 
 volumes:
   datos-observabilidad:
+  modelos-ollama:

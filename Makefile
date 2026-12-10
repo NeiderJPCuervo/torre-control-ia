@@ -14,11 +14,16 @@ pruebas: ## Lint, formato y pruebas (lo mismo que el CI)
 	cd agente && .venv/bin/python -m pytest -q
 	cd evaluador && $(CURDIR)/$(VENV)/bin/python -m pytest -q
 
+# Proveedor con el que se recrea el agente: el de la variable PROVEEDOR si la pasas,
+# si no el que el agente ya está usando, y si no está corriendo, el simulado. Así
+# `make caos` o `make arriba` no devuelven en silencio un agente con Ollama al simulado.
+PROVEEDOR_ACTUAL = $${PROVEEDOR:-$$(docker compose exec -T agente printenv PROVEEDOR 2>/dev/null || echo simulado)}
+
 dashboards: ## Regenera los dashboards JSON desde observabilidad/grafana/generar.py
 	python3 observabilidad/grafana/generar.py
 
 arriba: ## Levanta agente + observabilidad
-	docker compose up -d --build --wait
+	PROVEEDOR=$(PROVEEDOR_ACTUAL) docker compose up -d --build --wait
 	@echo "Agente: http://127.0.0.1:8010/docs   Grafana: http://127.0.0.1:3000"
 
 trafico: ## Carga con Locust: 2 min, perfil normal (SEGUNDOS=300, PERFIL=pico|ataque, USUARIOS=10)
@@ -37,17 +42,31 @@ locust: ## Interfaz web de Locust en http://127.0.0.1:8089 (Ctrl+C para salir)
 humo: ## Prueba de humo de punta a punta con el stack arriba
 	bash scripts/prueba_humo.sh
 
-caos: ## Reinicia el agente con 30 % de fallas en herramientas y 5 % en el modelo
-	FALLA_HERRAMIENTA=0.3 FALLA_LLM=0.05 docker compose up -d --wait agente
+caos: ## Reinicia el agente con 30 % de fallas en herramientas y 5 % en el modelo (con cualquier proveedor)
+	FALLA_HERRAMIENTA=0.3 FALLA_LLM=0.05 PROVEEDOR=$(PROVEEDOR_ACTUAL) docker compose up -d --wait agente
 
-lento: ## Reinicia el agente 3 veces más lento (dispara la alerta de latencia)
-	LATENCIA_FACTOR=3 docker compose up -d --wait agente
+# lento y degradar cambian cómo responde el modelo simulado: con Ollama no tendrían efecto.
+lento: ## Reinicia el agente con el simulado 3 veces más lento (dispara la alerta de latencia)
+	LATENCIA_FACTOR=3 PROVEEDOR=simulado docker compose up -d --wait agente
+	@echo "Usa el proveedor simulado: la lentitud se inyecta en él."
 
-degradar: ## Reinicia el agente con 30 % de respuestas de mala calidad (dispara la alerta de calidad)
-	FALLA_CALIDAD=0.3 docker compose up -d --wait agente
+degradar: ## Reinicia el agente con el simulado y 30 % de respuestas malas (dispara la alerta de calidad)
+	FALLA_CALIDAD=0.3 PROVEEDOR=simulado docker compose up -d --wait agente
+	@echo "Usa el proveedor simulado: la mala calidad se inyecta en él."
 
-calma: ## Quita la inyección de fallas, la lentitud y la mala calidad
-	docker compose up -d --wait agente
+ollama: ## Modelo local: levanta Ollama, descarga el modelo (~1 GB la 1.ª vez) y usa PROVEEDOR=ollama
+	docker compose --profile ollama up -d --wait ollama
+	docker compose exec ollama ollama pull $${OLLAMA_MODELO:-qwen2.5:1.5b}
+	PROVEEDOR=ollama docker compose up -d --wait agente
+	@echo "El agente usa Ollama. 'make ollama-apagar' vuelve al simulado y libera la RAM."
+
+ollama-apagar: ## Vuelve al simulado y detiene Ollama para liberar su RAM (los modelos se conservan)
+	@# Primero el agente: si Ollama se apaga mientras el agente lo usa, cada /chat responde 503.
+	PROVEEDOR=simulado docker compose up -d --wait agente
+	docker compose --profile ollama stop ollama
+
+calma: ## Quita fallas, lentitud y mala calidad, y vuelve al proveedor simulado
+	PROVEEDOR=simulado docker compose up -d --wait agente
 
 alertas: ## Estado de cada alerta y últimas notificaciones recibidas
 	python3 scripts/alertas.py estado
@@ -64,4 +83,4 @@ abajo: ## Apaga todo (los datos de observabilidad se conservan)
 limpiar: ## Apaga todo y borra los datos de observabilidad
 	docker compose down -v
 
-.PHONY: ayuda venv pruebas dashboards arriba trafico pico ataque locust humo caos lento calma alertas alerta-prueba telegram-chat abajo limpiar
+.PHONY: ayuda venv pruebas dashboards arriba trafico pico ataque locust ollama ollama-apagar humo caos lento calma alertas alerta-prueba telegram-chat abajo limpiar

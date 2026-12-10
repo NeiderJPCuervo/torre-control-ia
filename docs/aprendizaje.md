@@ -236,6 +236,94 @@ Locust además separa la latencia **por tipo de pregunta** (`/chat · stock`, `/
 - *¿Por qué Locust y no un script con hilos?* Da percentiles por endpoint, formas de carga, verificaciones por respuesta, interfaz web y código de salida para el CI. Además, los perfiles quedan como código revisable.
 - *¿Qué falla primero en un agente de IA bajo carga?* Casi nunca la CPU propia: los límites de tasa del proveedor del modelo (HTTP 429), el costo, y la cola de solicitudes esperando al modelo.
 
+## 13. Modelos locales con Ollama (`agente/app/proveedores/ollama.py`)
+
+`make ollama` cambia el modelo de plantillas por uno real, `qwen2.5:1.5b`, que corre en la CPU del portátil. El agente, los dashboards, las alertas y el evaluador son los mismos. Lo que cambia es lo que miden.
+
+### Cuánta RAM ocupa un modelo
+
+- **Pesos:** 1.500 millones de parámetros cuantizados a ~4 bits (Q4_K_M) dan ~1 GB en disco. En 16 bits serían ~3 GB.
+- **Caché KV:** guarda la atención de cada token del contexto. Crece con `num_ctx` (aquí 4.096 tokens) y con las solicitudes en paralelo.
+- **Medido:** Ollama usó 1,55 GiB con el modelo cargado, de un límite de 2,5 GiB.
+
+`keep_alive: 30m` deja el modelo en RAM entre solicitudes. Sin eso, cada pregunta pagaría varios segundos de carga; en las trazas, `ollama.carga_s` lo muestra.
+
+### Prefill y generación
+
+Una llamada al modelo tiene dos fases, y cada span `chat` trae cuánto duró cada una:
+
+- **Prefill** (`ollama.prefill_s`): leer el prompt. Es paralelo y rápido.
+- **Generación** (`ollama.generacion_tokens_por_s`): escribir la respuesta, un token tras otro. Es secuencial y lento.
+- **Primer token** (`ollama.primer_token_s`): lo que espera el usuario antes de ver algo. Suma la cola, la carga y el prefill. Es la métrica que importa si la respuesta se muestra en streaming.
+
+| Medido en 5 min de tráfico | Valor |
+|---|---|
+| Tokens de entrada por llamada | ~557 (prompt, herramientas y conversación) |
+| Tokens de salida por llamada | ~33 |
+| Generación | 27 tokens/s (mediana; 15 a 30) |
+| Prefill | ~0,2 s con el prefijo en caché; ~2,6 s sin caché (estimado: 557 tokens a ~210 tokens/s) |
+| Primer token, sin cola | ~0,2 s |
+
+¿Por qué el prefill es tan rápido casi siempre? El prompt del sistema y el catálogo de herramientas son idénticos en cada solicitud. Ollama reutiliza la caché KV de ese prefijo y solo procesa lo nuevo. Es la misma idea del *prompt caching* de las APIs comerciales: poner lo fijo al principio del prompt ahorra tiempo y dinero.
+
+Una trampa de medición: Ollama cuenta en `prompt_eval_count` el prompt entero, pero mide en `prompt_eval_duration` solo lo que no estaba en caché. Dividir uno entre otro daba ~3.300 tokens/s, cuando la CPU lee ~210. Por eso el span guarda la duración del prefill y no una velocidad inventada.
+
+### Streaming y cancelación
+
+El proveedor pide la respuesta en streaming y la une antes de devolverla. Así se mide el primer token, y se puede abandonar una generación: si la tarea se cancela (al apagar el agente, por ejemplo), el hilo cierra la conexión en el siguiente fragmento y Ollama deja de generar. Medido: tras cancelar un ensayo largo a los 2 s, la siguiente llamada tardó 0,9 s en vez de esperar a que el ensayo terminara. Con `OLLAMA_NUM_PARALLEL=1` eso importa: una respuesta que nadie va a leer ocupa el único turno del modelo.
+
+Ojo: FastAPI no cancela el endpoint cuando el cliente se desconecta de una respuesta normal. Para cortar también ese caso habría que revisar `request.is_disconnected()` o responder en streaming al cliente.
+
+`OLLAMA_TIMEOUT_S` (120 s) limita la llamada **entera**. El timeout del socket solo limita la espera entre fragmentos, y una respuesta que nunca termina podría durar para siempre sin el otro límite.
+
+### La cola y la ley de Little otra vez
+
+`OLLAMA_NUM_PARALLEL=1` atiende una llamada a la vez. Con 2 usuarios de Locust:
+
+| | Simulado | Ollama |
+|---|---|---|
+| Solicitudes en 5 min | ~350 (estimado) | 57 |
+| p50 en el servidor | ~0,7 s | 10,6 s |
+| p95 en el servidor | ~1,5 s | 25 s |
+| p95 por llamada al modelo | — | 12,4 s |
+
+Una respuesta con herramientas son dos llamadas al modelo. Mientras un usuario espera las suyas, el otro hace cola. La latencia del servidor es la de las llamadas **más la cola**, y el modelo cerrado de Locust lo disimula: como cada usuario espera su respuesta, llegaron unas 6 veces menos solicitudes.
+
+En CPU el SLO de 3 s es inalcanzable, y la alerta "Latencia p95 alta" quedó en `pending` a los pocos minutos (24,75 s). Las opciones reales son GPU, un modelo más pequeño, respuestas en streaming (el usuario ve el primer token antes) o menos llamadas por respuesta.
+
+### Los modelos pequeños son frágiles con el prompt
+
+Con el prompt del agente (español, varias reglas), `qwen2.5:1.5b` **no llamó ninguna herramienta** en 6 preguntas. Respondió de memoria: dijo que el tubo PVC costaba $15.000 (cuesta $14.500) y que no había alicates (sí hay). Medido sobre las mismas 6 preguntas:
+
+| Prompt del sistema | Preguntas con herramienta |
+|---|---|
+| El del agente, en español | 0 de 6 |
+| "You are a helpful assistant." | 5 de 6 |
+| "You are a helpful assistant. Answer in Spanish." | 0 de 6 |
+| El de `SISTEMA_OLLAMA` | 5 de 6, con precios reales |
+
+Una sola frase apaga las herramientas. Por eso el proveedor Ollama trae **su propio prompt** (`Proveedor.sistema`): cada modelo responde distinto a las mismas instrucciones, y un cambio de prompt se mide como un cambio de código.
+
+### Lo que vio el evaluador
+
+En 5 min de tráfico, **27 % de respuestas aprobadas** (el simulado sano da 100 %), y la alerta "Calidad de respuestas baja" quedó en `pending`.
+
+- **`cita_fuente`** falló 36 veces de 50. El prompt pide la fuente y el modelo casi nunca la pone.
+- **`fiel_a_herramienta`** no falló ninguna vez. Cuando usa herramientas, copia bien los precios.
+- **Herramientas usadas:** el 81 % de las respuestas usó alguna, casi siempre `buscar_producto`. Nunca llamó `consultar_politica` ni `crear_pedido`. A "¿Puedo pagar con Bre-B?" respondió de memoria.
+
+El modelo real también enseñó algo al evaluador: escribe los precios como `14,500.00`, y el evaluador solo entendía `$14.500`. Habría marcado como alucinación un precio correcto. Ahora acepta los dos formatos y sigue detectando el error real que cometió el modelo: "24.500.000 COP" por un alicate de $24.500.
+
+### Costo por token frente a costo de hardware
+
+`costos.toml` pone el modelo local a 0 USD, y el dashboard de costos marca 0. No es gratis: son 1,5 GB de RAM ocupados, la CPU al máximo mientras genera, y energía. En la nube se pagaría la máquina por hora, aunque no llegue ninguna pregunta. La comparación honesta es USD por 1.000 respuestas **buenas**: un modelo barato que acierta el 27 % puede salir más caro que uno de pago que acierta el 95 %.
+
+### Preguntas de entrevista
+
+- *¿Qué mides en un LLM local que no mides en una API?* Tiempo de prefill, tokens/s de generación, tiempo al primer token, tiempo de carga, RAM del modelo y la cola de solicitudes. En una API eso lo resuelve el proveedor y tú ves latencia y HTTP 429.
+- *¿Por qué tu agente usa un prompt distinto con Ollama?* Porque medí que el prompt del agente apagaba las herramientas en el modelo pequeño. El prompt es parte del modelo, no del agente.
+- *¿Un modelo local es más barato?* Por token, sí. Por respuesta correcta, depende de la calidad, y eso solo se sabe midiendo con un evaluador.
+
 ## Dependencias
 
 Las versiones exactas están en `agente/requirements.txt`, resueltas con Python 3.12 dentro de Docker. Para actualizarlas:
