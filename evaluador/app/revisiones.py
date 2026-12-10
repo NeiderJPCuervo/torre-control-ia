@@ -34,8 +34,10 @@ MARCAS_INTERNAS = (
 
 # Cifras: 14500, $14.500, 14,500.00, 001 (de PLO-001). Los modelos reales escriben los
 # precios en formato colombiano ($14.500) o estadounidense (14,500.00): se aceptan los dos.
-# Los separadores de miles se quitan y los decimales (,00 o .0) se descartan.
-_CIFRA = re.compile(r"\d+(?:[.,]\d{3})*(?:[.,]\d{1,2}(?!\d))?")
+# Los separadores de miles se quitan y los decimales se descartan, pero solo cuando no hay
+# duda de que son decimales: tras un grupo de miles (14.500,50) o si son ceros (14500.0).
+# Así "tallas 8,10,12" sigue siendo tres cifras y no 8 con decimales.
+_CIFRA = re.compile(r"\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2}(?!\d))?|\d+(?:[.,]0{1,2}(?!\d))?")
 _DECIMALES = re.compile(r"[.,]\d{1,2}$")
 
 _COMPRA = re.compile(

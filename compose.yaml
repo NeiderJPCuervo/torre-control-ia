@@ -16,6 +16,7 @@ services:
       # Solo con PROVEEDOR=ollama (make ollama).
       OLLAMA_URL: http://ollama:11434
       OLLAMA_MODELO: ${OLLAMA_MODELO:-qwen2.5:1.5b}
+      OLLAMA_TIMEOUT_S: ${OLLAMA_TIMEOUT_S:-120}
       FALLA_HERRAMIENTA: ${FALLA_HERRAMIENTA:-0}
       FALLA_LLM: ${FALLA_LLM:-0}
       FALLA_CALIDAD: ${FALLA_CALIDAD:-0}

@@ -4,24 +4,34 @@ Habla con la API HTTP de Ollama (POST /api/chat) usando solo la biblioteca
 estándar. La llamada es bloqueante, así que corre en un hilo aparte
 (asyncio.to_thread) para no frenar al resto de solicitudes.
 
-Ollama no emite OpenTelemetry. Los tiempos que devuelve (carga, prefill y
-generación) se copian como atributos al span "chat", y así se ve en Tempo
-dónde se va el tiempo de cada llamada.
+Pide la respuesta en streaming (una línea JSON por fragmento) y la une antes de
+devolverla. El streaming da dos cosas: el tiempo hasta el primer token, y poder
+abandonar una generación. Si la solicitud se cancela, el hilo cierra la conexión
+en el siguiente fragmento y Ollama deja de generar; sin eso, una respuesta que
+nadie va a leer seguiría ocupando el único turno del modelo.
+
+Ollama no emite OpenTelemetry. Los tiempos que devuelve (primer token, carga,
+prefill y generación) se copian como atributos al span "chat", y así se ve en
+Tempo dónde se va el tiempo de cada llamada.
 """
 
 from __future__ import annotations
 
 import asyncio
+import http.client
 import json
+import threading
+import time
 import urllib.error
 import urllib.request
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from .base import ErrorProveedor, LlamadaHerramienta, Mensaje, RespuestaLLM
 
-Enviar = Callable[[str, dict[str, Any], float], dict[str, Any]]
+# (url, cuerpo, timeout en segundos, evento de cancelación) → respuesta ya unida.
+Enviar = Callable[[str, dict[str, Any], float, threading.Event], dict[str, Any]]
 NS = 1_000_000_000
 
 # Prompt propio para modelos pequeños. Medido con qwen2.5:1.5b sobre 6 preguntas:
@@ -36,15 +46,61 @@ SISTEMA_OLLAMA = (
 )
 
 
-def _enviar_http(url: str, cuerpo: dict[str, Any], timeout: float) -> dict[str, Any]:
+class Cancelada(Exception):
+    """La solicitud se canceló: se deja de leer y la conexión se cierra."""
+
+
+def juntar_fragmentos(
+    lineas: Iterable[bytes],
+    cancelado: threading.Event,
+    inicio: float,
+    limite: float,
+    reloj: Callable[[], float] = time.monotonic,
+) -> dict[str, Any]:
+    """Une la respuesta en streaming de Ollama en el mismo formato que sin streaming.
+
+    Cada línea es un JSON con un trozo de message.content o de message.tool_calls.
+    La última trae done=true y las cuentas de tokens y tiempos.
+    """
+    texto: list[str] = []
+    llamadas: list[dict[str, Any]] = []
+    primer_token: float | None = None
+    for linea in lineas:
+        if cancelado.is_set():
+            raise Cancelada("solicitud cancelada")
+        ahora = reloj()
+        if ahora > limite:
+            # El timeout del socket solo limita la espera entre fragmentos; este, la llamada entera.
+            raise TimeoutError(f"la respuesta tardó más de {limite - inicio:.0f} s")
+        if not linea.strip():
+            continue
+        fragmento = json.loads(linea)
+        if "error" in fragmento:
+            raise ErrorProveedor(f"Ollama falló a mitad de la respuesta: {fragmento['error']}")
+        mensaje = fragmento.get("message") or {}
+        if primer_token is None and (mensaje.get("content") or mensaje.get("tool_calls")):
+            primer_token = ahora - inicio
+        texto.append(mensaje.get("content") or "")
+        llamadas.extend(mensaje.get("tool_calls") or [])
+        if fragmento.get("done"):
+            mensaje_final: dict[str, Any] = {"role": "assistant", "content": "".join(texto)}
+            if llamadas:
+                mensaje_final["tool_calls"] = llamadas
+            return {**fragmento, "message": mensaje_final, "primer_token_s": primer_token}
+    raise ValueError("Ollama cortó la respuesta antes de terminarla")
+
+
+def _enviar_http(url: str, cuerpo: dict[str, Any], timeout_s: float, cancelado: threading.Event) -> dict[str, Any]:
+    inicio = time.monotonic()
     peticion = urllib.request.Request(
         url,
         data=json.dumps(cuerpo, ensure_ascii=False).encode(),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(peticion, timeout=timeout) as respuesta:
-        return json.load(respuesta)
+    # Al salir del with (también por Cancelada) se cierra la conexión y Ollama deja de generar.
+    with urllib.request.urlopen(peticion, timeout=timeout_s) as respuesta:
+        return juntar_fragmentos(respuesta, cancelado, inicio, inicio + timeout_s)
 
 
 def herramientas_ollama(catalogo: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -114,14 +170,19 @@ class ProveedorOllama:
             "model": self.modelo,
             "messages": mensajes_ollama(sistema, mensajes),
             "tools": herramientas_ollama(herramientas),
-            "stream": False,
+            "stream": True,
             # Deja el modelo cargado en RAM entre solicitudes: cargarlo tarda segundos.
             "keep_alive": "30m",
             # El prompt con el catálogo de herramientas ronda los 1.000 tokens.
             "options": {"num_ctx": 4096, "temperature": 0.2},
         }
+        cancelado = threading.Event()
         try:
-            datos = await asyncio.to_thread(self._enviar, f"{self.url}/api/chat", cuerpo, self.timeout_s)
+            datos = await asyncio.to_thread(self._enviar, f"{self.url}/api/chat", cuerpo, self.timeout_s, cancelado)
+        except asyncio.CancelledError:
+            # El hilo no se puede matar: se le avisa y suelta la conexión en el siguiente fragmento.
+            cancelado.set()
+            raise
         except urllib.error.HTTPError as error:
             detalle = error.read().decode(errors="replace")[:200]
             if error.code == 404:
@@ -130,6 +191,9 @@ class ProveedorOllama:
             raise ErrorProveedor(f"Ollama respondió HTTP {error.code}: {detalle}") from error
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
             raise ErrorProveedor(f"Ollama no responde en {self.url}: {error}") from error
+        except (ValueError, http.client.HTTPException) as error:
+            # JSON inválido, respuesta cortada o protocolo roto (p. ej. Ollama se reinició).
+            raise ErrorProveedor(f"Ollama devolvió una respuesta inválida: {error}") from error
         return self._respuesta(datos)
 
     def _respuesta(self, datos: dict[str, Any]) -> RespuestaLLM:
@@ -151,9 +215,15 @@ class ProveedorOllama:
             modelo=datos.get("model", self.modelo),
             motivo_fin="tool_use" if llamadas else datos.get("done_reason", "stop"),
             atributos={
-                # Prefill: leer el prompt. Generación: escribir la respuesta. Carga: arranque en frío.
-                "ollama.prefill_tokens_por_s": _por_segundo(entrada, int(datos.get("prompt_eval_duration", 0))),
+                # Primer token: lo que espera el usuario antes de ver algo (cola + carga + prefill).
+                "ollama.primer_token_s": round(datos.get("primer_token_s") or 0.0, 3),
+                # Prefill: leer el prompt. Se da en segundos y no en tokens/s: Ollama reutiliza la
+                # caché del prefijo repetido (prompt y herramientas) y solo mide lo que no estaba,
+                # pero prompt_eval_count cuenta el prompt entero, así que los tokens/s saldrían inflados.
+                "ollama.prefill_s": round(int(datos.get("prompt_eval_duration", 0)) / NS, 3),
+                # Generación: escribir la respuesta, un token tras otro.
                 "ollama.generacion_tokens_por_s": _por_segundo(salida, int(datos.get("eval_duration", 0))),
+                # Carga: arranque en frío, si el modelo no estaba en RAM.
                 "ollama.carga_s": round(int(datos.get("load_duration", 0)) / NS, 3),
             },
         )

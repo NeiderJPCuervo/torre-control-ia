@@ -250,19 +250,31 @@ Locust además separa la latencia **por tipo de pregunta** (`/chat · stock`, `/
 
 ### Prefill y generación
 
-Una llamada al modelo tiene dos fases, y cada span `chat` trae la velocidad de cada una:
+Una llamada al modelo tiene dos fases, y cada span `chat` trae cuánto duró cada una:
 
-- **Prefill** (`ollama.prefill_tokens_por_s`): leer el prompt. Es paralelo y rápido.
+- **Prefill** (`ollama.prefill_s`): leer el prompt. Es paralelo y rápido.
 - **Generación** (`ollama.generacion_tokens_por_s`): escribir la respuesta, un token tras otro. Es secuencial y lento.
+- **Primer token** (`ollama.primer_token_s`): lo que espera el usuario antes de ver algo. Suma la cola, la carga y el prefill. Es la métrica que importa si la respuesta se muestra en streaming.
 
 | Medido en 5 min de tráfico | Valor |
 |---|---|
 | Tokens de entrada por llamada | ~557 (prompt, herramientas y conversación) |
 | Tokens de salida por llamada | ~33 |
 | Generación | 27 tokens/s (mediana; 15 a 30) |
-| Prefill | ~3.300 tokens/s (mediana); ~210 la primera vez |
+| Prefill | ~0,2 s con el prefijo en caché; ~2,6 s sin caché (estimado: 557 tokens a ~210 tokens/s) |
+| Primer token, sin cola | ~0,2 s |
 
 ¿Por qué el prefill es tan rápido casi siempre? El prompt del sistema y el catálogo de herramientas son idénticos en cada solicitud. Ollama reutiliza la caché KV de ese prefijo y solo procesa lo nuevo. Es la misma idea del *prompt caching* de las APIs comerciales: poner lo fijo al principio del prompt ahorra tiempo y dinero.
+
+Una trampa de medición: Ollama cuenta en `prompt_eval_count` el prompt entero, pero mide en `prompt_eval_duration` solo lo que no estaba en caché. Dividir uno entre otro daba ~3.300 tokens/s, cuando la CPU lee ~210. Por eso el span guarda la duración del prefill y no una velocidad inventada.
+
+### Streaming y cancelación
+
+El proveedor pide la respuesta en streaming y la une antes de devolverla. Así se mide el primer token, y se puede abandonar una generación: si la tarea se cancela (al apagar el agente, por ejemplo), el hilo cierra la conexión en el siguiente fragmento y Ollama deja de generar. Medido: tras cancelar un ensayo largo a los 2 s, la siguiente llamada tardó 0,9 s en vez de esperar a que el ensayo terminara. Con `OLLAMA_NUM_PARALLEL=1` eso importa: una respuesta que nadie va a leer ocupa el único turno del modelo.
+
+Ojo: FastAPI no cancela el endpoint cuando el cliente se desconecta de una respuesta normal. Para cortar también ese caso habría que revisar `request.is_disconnected()` o responder en streaming al cliente.
+
+`OLLAMA_TIMEOUT_S` (120 s) limita la llamada **entera**. El timeout del socket solo limita la espera entre fragmentos, y una respuesta que nunca termina podría durar para siempre sin el otro límite.
 
 ### La cola y la ley de Little otra vez
 
@@ -308,7 +320,7 @@ El modelo real también enseñó algo al evaluador: escribe los precios como `14
 
 ### Preguntas de entrevista
 
-- *¿Qué mides en un LLM local que no mides en una API?* Tokens/s de prefill y generación, tiempo de carga, RAM del modelo y la cola de solicitudes. En una API eso lo resuelve el proveedor y tú ves latencia y HTTP 429.
+- *¿Qué mides en un LLM local que no mides en una API?* Tiempo de prefill, tokens/s de generación, tiempo al primer token, tiempo de carga, RAM del modelo y la cola de solicitudes. En una API eso lo resuelve el proveedor y tú ves latencia y HTTP 429.
 - *¿Por qué tu agente usa un prompt distinto con Ollama?* Porque medí que el prompt del agente apagaba las herramientas en el modelo pequeño. El prompt es parte del modelo, no del agente.
 - *¿Un modelo local es más barato?* Por token, sí. Por respuesta correcta, depende de la calidad, y eso solo se sabe midiendo con un evaluador.
 
