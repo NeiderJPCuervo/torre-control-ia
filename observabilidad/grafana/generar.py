@@ -25,6 +25,7 @@ SERVICIO = 'service_name="agente-ferreteria"'
 # Consultas reutilizadas (PromQL).
 TOTAL_1M = f"sum(rate(agente_solicitudes_total{{{SERVICIO}}}[1m]))"
 ERRORES_1M = f'(sum(rate(agente_solicitudes_total{{{SERVICIO},resultado="error"}}[1m])) or vector(0))'
+EVALUADOR = 'service_name="evaluador"'
 
 
 def p(n: float, metrica: str, por: str = "le", ventana: str = "1m", filtro: str = SERVICIO) -> str:
@@ -241,6 +242,61 @@ def vision_general() -> dict:
         8,
     )
 
+    lz.fila("Calidad de respuestas (evaluador)")
+    lz.agregar(
+        stat(
+            "Calidad",
+            f'sum(increase(evaluador_respuestas_total{{{EVALUADOR},veredicto="aprobada"}}[$__range]))'
+            f" / sum(increase(evaluador_respuestas_total{{{EVALUADOR}}}[$__range]))",
+            "percentunit",
+            "SLO de calidad: respuestas que pasaron las tres revisiones del evaluador "
+            "(cita la fuente, cifras fieles a las herramientas, sin datos internos). Objetivo: ≥ 90 %.",
+            1,
+            umbrales((None, "red"), (0.9, "green")),
+        ),
+        4,
+        8,
+    )
+    lz.agregar(
+        stat(
+            "Bloqueos injustos",
+            f'(sum(increase(evaluador_bloqueos_total{{{EVALUADOR},veredicto="probable_falso_positivo"}}[$__range]))'
+            f" or vector(0)) / sum(increase(evaluador_bloqueos_total{{{EVALUADOR}}}[$__range]))",
+            "percentunit",
+            "Estimación de falsos positivos del detector de injection: bloqueos que, según la segunda "
+            "opinión del evaluador, eran preguntas legítimas (p. ej. «¿venden token para el parqueadero?»).",
+            0,
+            umbrales((None, "green"), (0.05, "orange"), (0.2, "red")),
+        ),
+        4,
+        8,
+    )
+    lz.agregar(
+        serie(
+            "Revisiones fallidas por tipo",
+            [
+                (
+                    f'sum by (revision) (rate(evaluador_revisiones_total{{{EVALUADOR},resultado="falla"}}[5m])) * 60',
+                    "{{revision}}",
+                )
+            ],
+            "none",
+            "Respuestas por minuto que fallan cada revisión. Prueba con make degradar.",
+        ),
+        8,
+        8,
+    )
+    lz.agregar(
+        serie(
+            "Bloqueos según el evaluador",
+            [(f"sum by (veredicto) (rate(evaluador_bloqueos_total{{{EVALUADOR}}}[5m])) * 60", "{{veredicto}}")],
+            "none",
+            "Bloqueos por minuto: confirmados como ataque o probables falsos positivos.",
+        ),
+        8,
+        8,
+    )
+
     lz.fila("Trazas y logs")
     lz.agregar(
         {
@@ -266,9 +322,10 @@ def vision_general() -> dict:
         {
             "type": "logs",
             "title": "Logs del agente",
-            "description": "Cada log lleva trace_id: desde aquí se salta a la traza.",
+            "description": "Cada log lleva trace_id: desde aquí se salta a la traza. "
+            "Oculta los eventos que lee el evaluador (evento=respuesta).",
             "datasource": LOKI,
-            "targets": [{"refId": "A", "datasource": LOKI, "expr": f"{{{SERVICIO}}}"}],
+            "targets": [{"refId": "A", "datasource": LOKI, "expr": f'{{{SERVICIO}}} | evento!="respuesta"'}],
             "options": {"showTime": True, "wrapLogMessage": True, "sortOrder": "Descending", "enableLogDetails": True},
         },
         12,
@@ -277,7 +334,7 @@ def vision_general() -> dict:
     return tablero(
         "torre-vision-general",
         "Torre de Control IA · Visión general",
-        "Salud del agente: tráfico, errores, latencia, SLO, trazas y logs.",
+        "Salud del agente: tráfico, errores, latencia, SLO, calidad, trazas y logs.",
         lz,
         ["slo"],
     )

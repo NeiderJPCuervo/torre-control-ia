@@ -23,6 +23,10 @@ def _int(nombre: str, defecto: int | None) -> int | None:
     return defecto if not valor else int(valor)
 
 
+def _bool(nombre: str) -> bool:
+    return os.getenv(nombre, "").strip().lower() in {"1", "true", "si", "sí", "yes"}
+
+
 @dataclass(frozen=True)
 class Config:
     proveedor: str = "simulado"
@@ -32,10 +36,16 @@ class Config:
     # Inyección de fallas (0.0 a 1.0): probabilidad de que falle cada llamada.
     falla_herramienta: float = 0.0
     falla_llm: float = 0.0
+    # Probabilidad de que el simulador degrade una respuesta (sin fuente, cifra inventada
+    # o fuga de instrucciones). Sirve para probar el evaluador de calidad.
+    falla_calidad: float = 0.0
     # Multiplica las latencias simuladas. 0 = sin esperas (pruebas).
     latencia_factor: float = 1.0
     # Semilla del azar del simulador. None = distinto en cada arranque.
     semilla: int | None = None
+    # Guardar el texto de las conversaciones en los logs (opt-in, como piden las
+    # convenciones GenAI de OpenTelemetry). El evaluador de calidad lo necesita.
+    capturar_contenido: bool = False
 
     @classmethod
     def desde_entorno(cls) -> Config:
@@ -46,6 +56,8 @@ class Config:
             max_pasos=_int("MAX_PASOS", cls.max_pasos) or cls.max_pasos,
             falla_herramienta=_float("FALLA_HERRAMIENTA", cls.falla_herramienta),
             falla_llm=_float("FALLA_LLM", cls.falla_llm),
+            falla_calidad=_float("FALLA_CALIDAD", cls.falla_calidad),
             latencia_factor=_float("LATENCIA_FACTOR", cls.latencia_factor),
             semilla=_int("SEMILLA", None),
+            capturar_contenido=_bool("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"),
         )

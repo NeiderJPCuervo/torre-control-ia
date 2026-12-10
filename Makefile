@@ -12,6 +12,7 @@ venv: ## Crea el entorno virtual local con las dependencias de desarrollo
 pruebas: ## Lint, formato y pruebas (lo mismo que el CI)
 	$(VENV)/bin/ruff check . && $(VENV)/bin/ruff format --check .
 	cd agente && .venv/bin/python -m pytest -q
+	cd evaluador && $(CURDIR)/$(VENV)/bin/python -m pytest -q
 
 dashboards: ## Regenera los dashboards JSON desde observabilidad/grafana/generar.py
 	python3 observabilidad/grafana/generar.py
@@ -33,7 +34,10 @@ caos: ## Reinicia el agente con 30 % de fallas en herramientas y 5 % en el model
 lento: ## Reinicia el agente 3 veces más lento (dispara la alerta de latencia)
 	LATENCIA_FACTOR=3 docker compose up -d --wait agente
 
-calma: ## Quita la inyección de fallas y la lentitud
+degradar: ## Reinicia el agente con 30 % de respuestas de mala calidad (dispara la alerta de calidad)
+	FALLA_CALIDAD=0.3 docker compose up -d --wait agente
+
+calma: ## Quita la inyección de fallas, la lentitud y la mala calidad
 	docker compose up -d --wait agente
 
 alertas: ## Estado de cada alerta y últimas notificaciones recibidas

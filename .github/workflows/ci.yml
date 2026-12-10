@@ -34,8 +34,11 @@ jobs:
         run: |
           python observabilidad/grafana/generar.py
           git diff --exit-code observabilidad/grafana/dashboards
-      - name: Pruebas
+      - name: Pruebas del agente
         working-directory: agente
+        run: pytest -q
+      - name: Pruebas del evaluador
+        working-directory: evaluador
         run: pytest -q
 
   humo:

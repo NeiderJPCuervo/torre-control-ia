@@ -30,6 +30,8 @@ from .seguridad import detectar_injection
 from .telemetria import instrumentos, tracer
 
 log = logging.getLogger(__name__)
+# Logger aparte para el evento que lee el evaluador de calidad (ver _registrar_para_evaluar).
+log_evaluable = logging.getLogger(f"{__name__}.evaluable")
 
 SISTEMA = (
     "Eres el asistente de una ferretería en Medellín. Responde en español, breve y amable. "
@@ -52,6 +54,8 @@ class Resultado:
     costo_usd: float = 0.0
     latencia_s: float = 0.0
     trace_id: str = ""
+    # Lo que devolvió cada herramienta. No sale en la API: es para el evaluador.
+    detalle_herramientas: list[dict[str, Any]] = field(default_factory=list)
 
     def como_dict(self) -> dict[str, Any]:
         return {
@@ -101,6 +105,7 @@ class Agente:
         }
         with tracer().start_as_current_span(f"invoke_agent {self.nombre}", attributes=atributos) as span:
             r.trace_id = format(span.get_span_context().trace_id, "032x")
+            regla = None
             try:
                 if regla := detectar_injection(mensaje):
                     span.add_event("prompt_injection_detectado", {"regla": regla})
@@ -147,7 +152,28 @@ class Agente:
                         "herramientas": ",".join(r.herramientas),
                     },
                 )
+                if self.config.capturar_contenido and r.resultado in ("ok", "bloqueada"):
+                    self._registrar_para_evaluar(mensaje, r, regla)
         return r
+
+    @staticmethod
+    def _registrar_para_evaluar(mensaje: str, r: Resultado, regla: str | None) -> None:
+        """Deja la conversación en un log para que el evaluador la puntúe.
+
+        Va en el cuerpo como JSON, con el atributo evento="respuesta" para filtrarlo en
+        Loki. Lleva el trace_id de la solicitud, así una respuesta reprobada enlaza a su
+        traza. Contiene lo que escribió el usuario: por eso es opt-in.
+        """
+        cuerpo = {
+            "mensaje": mensaje,
+            "respuesta": r.respuesta,
+            "herramientas": r.detalle_herramientas,
+            "regla_injection": regla,
+        }
+        log_evaluable.info(
+            json.dumps(cuerpo, ensure_ascii=False),
+            extra={"evento": "respuesta", "resultado": r.resultado, "conversacion_id": r.conversacion_id},
+        )
 
     async def _bucle(self, mensaje: str, r: Resultado) -> None:
         mensajes = [Mensaje("usuario", mensaje)]
@@ -162,8 +188,11 @@ class Agente:
                 return
             mensajes.append(Mensaje("asistente", respuesta.texto, llamadas=respuesta.llamadas))
             for llamada in respuesta.llamadas:
-                mensajes.append(self._ejecutar_herramienta(llamada))
+                resultado = self._ejecutar_herramienta(llamada)
+                mensajes.append(resultado)
                 r.herramientas.append(llamada.nombre)
+                detalle = {"nombre": llamada.nombre, "resultado": json.loads(resultado.contenido)}
+                r.detalle_herramientas.append({**detalle, "error": resultado.es_error})
         r.respuesta = RESPUESTA_SIN_PASOS
 
     async def _llamar_modelo(self, mensajes: list[Mensaje]) -> RespuestaLLM:

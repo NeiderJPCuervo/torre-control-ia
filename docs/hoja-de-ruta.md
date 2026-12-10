@@ -15,7 +15,7 @@ Haz una tarea por rama y abre un PR para cada una: así el historial de GitHub m
 - [x] **Runbooks** en `docs/runbooks/`: uno por alerta, con diagnóstico (PromQL, TraceQL, LogQL) y mitigación.
 - [x] **Alerta de telemetría ausente:** gauge `agente.activo` (latido cada 10 s, haya tráfico o no) y regla que se dispara si falta 2 min. Probada con `docker compose stop agente`.
 - [x] **Burn rate del SLO:** dos reglas con varias ventanas, del libro de SRE de Google. La rápida (crítica) usa 1 h y 5 min con factor 14,4; la lenta (advertencia), 6 h y 30 min con factor 6. Runbook en `docs/runbooks/burn-rate.md`; teoría en `docs/aprendizaje.md`, sección 10.
-- [ ] **Evaluador** (`evaluador/`): job que cada minuto toma respuestas recientes y las puntúa con reglas (¿cita fuente?, ¿filtra datos internos?, ¿la respuesta coincide con la herramienta?). Publica `evaluador.calidad` y mide la tasa de falsos positivos del detector de injection (ver `test_limite_de_las_reglas_simples`).
+- [x] **Evaluador** (`evaluador/`): servicio que cada minuto lee en Loki las respuestas recientes y las puntúa con reglas (cita la fuente, cifras fieles a las herramientas, sin datos internos). Publica `evaluador.respuestas` (SLO de calidad ≥ 90 %, con alerta y runbook) y estima los falsos positivos del detector de injection con una segunda opinión. Se prueba con `make degradar`. Idea para después: un LLM como juez sobre una muestra.
 - [ ] **Locust** en lugar de `scripts/trafico.py`, con perfiles: normal, pico y ataque.
 - [ ] **Proveedor Ollama:** `app/proveedores/ollama.py` con la API HTTP de Ollama y un perfil `ollama` en `compose.yaml` con `qwen2.5:1.5b`. Vigila la RAM con `docker stats`.
 - [ ] **Proveedor Claude:** `app/proveedores/claude.py` con el SDK oficial `anthropic`.

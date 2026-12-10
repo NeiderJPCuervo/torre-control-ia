@@ -10,6 +10,7 @@ Un runbook por alerta. Cada notificación trae el enlace al suyo (`runbook_url`)
 | Agente sin telemetría | crítica | el agente no envía su latido en 1 min, durante 2 min | [telemetria-ausente.md](telemetria-ausente.md) |
 | Error budget quemándose rápido | crítica | burn rate > 14,4 en 1 h y en 5 min, durante 2 min | [burn-rate.md](burn-rate.md) |
 | Error budget quemándose lento | advertencia | burn rate > 6 en 6 h y en 30 min, durante 15 min | [burn-rate.md](burn-rate.md) |
+| Calidad de respuestas baja | advertencia | menos del 90 % de respuestas aprobadas por el evaluador (ventana de 15 min), durante 10 min | [calidad.md](calidad.md) |
 
 Las reglas están en [`observabilidad/grafana/alertas/reglas.yaml`](../../observabilidad/grafana/alertas/reglas.yaml).
 
@@ -27,6 +28,7 @@ Las reglas están en [`observabilidad/grafana/alertas/reglas.yaml`](../../observ
 ```bash
 make caos          # 30 % de fallas en herramientas y 5 % en el modelo
 make lento         # el agente responde 3 veces más lento
+make degradar      # el 30 % de las respuestas sale mal (alerta de calidad)
 SEGUNDOS=900 make trafico
 make alertas       # estado de cada regla y notificaciones recibidas
 make calma         # quita todo; las alertas se resuelven solas

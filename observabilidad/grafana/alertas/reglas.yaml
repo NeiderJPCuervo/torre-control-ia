@@ -281,3 +281,46 @@ groups:
             Burn rate {{ printf "%.1f" $values.A.Value }} en 6 h y {{ printf "%.1f" $values.B.Value }}
             en 30 min (umbral 6 en las dos, SLO 99 %).
           runbook_url: https://github.com/NeiderJPCuervo/torre-control-ia/blob/main/docs/runbooks/burn-rate.md
+
+      # SLO de calidad: ≥ 90 % de respuestas aprobadas por el evaluador (evaluador/).
+      # Mide si el agente responde BIEN, no solo si responde: una alucinación es HTTP 200.
+      - uid: torre-calidad-baja
+        title: Calidad de respuestas baja
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              range: false
+              # Ventana de 15 min: el evaluador publica cada minuto, y con poco tráfico
+              # una ventana corta oscilaría con cada respuesta.
+              expr: >-
+                sum(rate(evaluador_respuestas_total{service_name="evaluador",veredicto="aprobada"}[15m]))
+                / sum(rate(evaluador_respuestas_total{service_name="evaluador"}[15m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [0.9] }
+        # Sin respuestas evaluadas no hay calidad que medir. Si el evaluador se cae, esta
+        # regla no lo nota (ver "Límites" en el runbook).
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        labels:
+          severidad: advertencia
+          servicio: agente-ferreteria
+        annotations:
+          __dashboardUid__: torre-vision-general
+          __panelId__: "14"
+          summary: Menos del 90 % de las respuestas del agente pasa las revisiones de calidad.
+          description: >-
+            Respuestas aprobadas en los últimos 15 min: {{ humanizePercentage $values.A.Value }}
+            (SLO 90 %, sostenido 10 min).
+          runbook_url: https://github.com/NeiderJPCuervo/torre-control-ia/blob/main/docs/runbooks/calidad.md

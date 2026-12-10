@@ -46,23 +46,32 @@ esperar "la traza $trace_id llegó a Tempo" curl -sf "$GRAFANA/api/datasources/p
 hay_dashboards() { curl -sf "$GRAFANA/api/search?tag=torre-control-ia" | grep -q torre-vision-general; }
 esperar "Grafana cargó los dashboards" hay_dashboards
 
+echo "Evaluador"
+# El /chat de arriba deja un evento en Loki; el evaluador lo lee en su siguiente ciclo
+# (cada 60 s, con 15 s de margen) y publica el veredicto. Hasta 150 s.
+evaluo_respuestas() {
+  curl -sf --get "$PROMETHEUS/api/v1/query" \
+    --data-urlencode 'query=sum(evaluador_respuestas_total{service_name="evaluador"})' | grep -q '"value"'
+}
+INTENTOS=75 esperar "el evaluador puntuó la respuesta y publicó su métrica" evaluo_respuestas
+
 echo "Alertas"
 reglas_cargadas() {
   local reglas; reglas=$(curl -sf "$GRAFANA/api/v1/provisioning/alert-rules")
   for uid in torre-tasa-error torre-latencia-p95 torre-gasto-proyectado torre-telemetria-ausente \
-    torre-burn-rapido torre-burn-lento; do
+    torre-burn-rapido torre-burn-lento torre-calidad-baja; do
     grep -q "\"uid\":\"$uid\"" <<<"$reglas" || return 1
   done
 }
-esperar "Grafana cargó las 6 reglas de alerta" reglas_cargadas
+esperar "Grafana cargó las 7 reglas de alerta" reglas_cargadas
 # health = ok cuando la consulta PromQL corrió bien en la última evaluación (cada 1 min).
 reglas_sanas() {
   curl -sf "$GRAFANA/api/prometheus/grafana/api/v1/rules" | python3 -c '
 import json, sys
 reglas = [r for g in json.load(sys.stdin)["data"]["groups"] for r in g["rules"]]
-sys.exit(not (len(reglas) == 6 and all(r["health"] == "ok" for r in reglas)))'
+sys.exit(not (len(reglas) == 7 and all(r["health"] == "ok" for r in reglas)))'
 }
-INTENTOS=60 esperar "las 6 reglas se evalúan sin error" reglas_sanas
+INTENTOS=60 esperar "las 7 reglas se evalúan sin error" reglas_sanas
 # Una marca única por corrida, para no confundirla con una notificación vieja.
 marca="humo-$(date +%s)-$$"
 python3 scripts/alertas.py probar --nota "$marca" >/dev/null && ok "Grafana aceptó la notificación de prueba" \
