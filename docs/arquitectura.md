@@ -19,6 +19,8 @@ flowchart LR
         PR & T & LK --> G[Grafana<br/>dashboards y alertas como código]
     end
     PR -.->|/metrics pull, fase 3| A
+    LK -->|eventos evento=respuesta| E[evaluador<br/>revisiones de calidad]
+    E -->|OTLP: métricas y logs| C
     G -->|webhook| R[receptor-alertas<br/>pruebas y CI]
     G -.->|si está activo| TG[Telegram]
 ```
@@ -31,6 +33,8 @@ flowchart LR
    - `chat simulado` (span CLIENT): llamada al modelo. Registra tokens, duración y costo.
    - Si el modelo pide herramientas: `execute_tool <nombre>` por cada una. Los errores de negocio (sin stock) vuelven al modelo como resultado; las fallas técnicas marcan el span en rojo.
 4. Al terminar se registra la solicitud (`agente.solicitudes`, `agente.solicitud.duracion`) y un log con `trace_id`, tokens y costo.
+5. Si la captura de contenido está activa, el agente deja además un log `evento="respuesta"` con el mensaje, la respuesta y lo que devolvió cada herramienta.
+6. Cada minuto el evaluador lee esos eventos en Loki, les pasa tres revisiones (fuente, cifras fieles a las herramientas, sin datos internos) y publica `evaluador.respuestas`, `evaluador.revisiones` y `evaluador.bloqueos`. Cada respuesta reprobada deja un log enlazado a la traza original.
 
 ## Señales y nombres
 
@@ -53,11 +57,11 @@ Los nombres con `gen_ai.*` siguen las convenciones semánticas de GenAI de OpenT
 |---|---|---|
 | Disponibilidad | ≥ 99 % de solicitudes sin error | `1 - errores / total` |
 | Latencia | ≥ 95 % de solicitudes en menos de 3 s | `bucket{le="3"} / count` |
-| Calidad (fase 2) | ≥ 90 % de respuestas aprobadas por el evaluador | métrica del evaluador |
+| Calidad | ≥ 90 % de respuestas aprobadas por el evaluador | `evaluador_respuestas_total{veredicto="aprobada"} / total` |
 
 ## Alertas
 
-Grafana evalúa cada minuto seis reglas sobre Prometheus: tasa de error, latencia p95, gasto mensual proyectado, telemetría ausente (el latido `agente_activo`) y dos de burn rate del SLO de disponibilidad (rápido: 1 h y 5 min; lento: 6 h y 30 min). Cuando una se cumple durante su `for`, la política de notificación la agrupa por regla y la envía al contact point `torre-alertas`. Ese contact point tiene el receptor local siempre y Telegram si lo activas. Las reglas, el contact point, la política y las plantillas están en `observabilidad/grafana/alertas/`, y cada alerta enlaza su runbook en `docs/runbooks/`.
+Grafana evalúa cada minuto siete reglas sobre Prometheus: tasa de error, latencia p95, gasto mensual proyectado, telemetría ausente (el latido `agente_activo`) dos de burn rate del SLO de disponibilidad (rápido: 1 h y 5 min; lento: 6 h y 30 min) y la de calidad de respuestas (evaluador). Cuando una se cumple durante su `for`, la política de notificación la agrupa por regla y la envía al contact point `torre-alertas`. Ese contact point tiene el receptor local siempre y Telegram si lo activas. Las reglas, el contact point, la política y las plantillas están en `observabilidad/grafana/alertas/`, y cada alerta enlaza su runbook en `docs/runbooks/`.
 
 ## Fases siguientes
 

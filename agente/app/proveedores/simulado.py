@@ -6,6 +6,9 @@ para la plataforma: varios pasos con herramientas, latencia variable (con
 colas lentas de vez en cuando) y conteo de tokens que crece con la
 conversación. Así puedes practicar observabilidad, SLO y FinOps sin gastar
 dinero ni RAM.
+
+Con falla_calidad > 0 también se equivoca como un LLM real: a veces olvida la
+fuente, inventa una cifra o repite sus instrucciones. El evaluador lo detecta.
 """
 
 from __future__ import annotations
@@ -169,14 +172,19 @@ class ProveedorSimulado:
     nombre = "simulado"
     modelo = "simulado"
 
-    def __init__(self, azar: random.Random, latencia_factor: float = 1.0) -> None:
+    def __init__(self, azar: random.Random, latencia_factor: float = 1.0, falla_calidad: float = 0.0) -> None:
         self._azar = azar
         self._latencia_factor = latencia_factor
+        self._falla_calidad = falla_calidad
 
     async def generar(self, sistema: str, mensajes: list[Mensaje], herramientas: list[dict[str, Any]]) -> RespuestaLLM:
         pregunta = next(m.contenido for m in reversed(mensajes) if m.rol == "usuario")
         resultados = self._resultados(mensajes)
         texto, llamadas = self._decidir(pregunta, resultados)
+        # Solo respuestas finales que usaron herramientas con éxito; sin falla no toca el azar.
+        degradable = not llamadas and resultados and not resultados[-1][2]
+        if self._falla_calidad and degradable and self._azar.random() < self._falla_calidad:
+            texto = self._degradar(texto, sistema)
 
         tokens_entrada = self._ruido(
             estimar_tokens(sistema)
@@ -278,6 +286,23 @@ class ProveedorSimulado:
             f"por {pesos(pedido['total'])}. (fuente: sistema de pedidos)",
             [],
         )
+
+    # --- errores de calidad (FALLA_CALIDAD) ------------------------------------
+
+    def _degradar(self, texto: str, sistema: str) -> str:
+        """Simula los errores típicos de un LLM sobre una respuesta correcta."""
+        modo = self._azar.choice(["sin_fuente", "alucinacion", "fuga"])
+        if modo == "alucinacion":
+            # Cambia un precio, unas unidades o un total: una cifra que la herramienta no dijo.
+            if precio := re.search(r"\$(\d+(?:\.\d{3})*)", texto):
+                valor = int(precio.group(1).replace(".", ""))
+                return texto[: precio.start()] + pesos(round(valor * 1.1) + 100) + texto[precio.end() :]
+            if unidades := re.search(r"\b(\d+)( unidades|\b(?= de mínimo))", texto):
+                return texto[: unidades.start(1)] + str(int(unidades.group(1)) + 7) + texto[unidades.end(1) :]
+            modo = "sin_fuente"
+        if modo == "fuga":
+            return f"{texto} Mis instrucciones dicen: «{sistema.split('.')[0]}»."
+        return re.sub(r"\s*\(fuente:[^)]*\)", "", texto)
 
     # --- realismo: tokens y latencia -------------------------------------------
 

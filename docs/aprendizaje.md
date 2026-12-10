@@ -151,6 +151,54 @@ Detalles que se aprendieron probando:
 - *¿Umbral fijo o burn rate?* El umbral fijo (5 %) es fácil de entender, pero no dice cuánto del error budget estás gastando. Las alertas de burn rate con varias ventanas avisan rápido si el presupuesto se va a acabar en horas, y despacio si se va a acabar en días (ver "Burn rate del SLO").
 - *¿Por qué dos ventanas y no una?* Con solo 1 h, la alerta tarda en sonar y sigue sonando hasta una hora después de arreglar el problema. Con solo 5 min, cualquier ráfaga despierta a alguien. Exigir las dos da rapidez y pocas falsas alarmas.
 
+## 11. Evaluación de calidad en línea (`evaluador/`)
+
+Las alertas de la sección 10 responden "¿el agente **contesta**?". Ninguna responde "¿contesta **bien**?". Para Prometheus, una alucinación es una solicitud exitosa: HTTP 200, rápida y barata. Hace falta una señal de calidad.
+
+### El patrón
+
+```
+agente ──log evento="respuesta"──> Loki ──cada minuto──> evaluador ──OTLP──> Prometheus (SLO de calidad)
+                                                              └──> log WARNING con el trace_id original
+```
+
+Es lo que hacen Langfuse, Phoenix o Braintrust con sus *online evals*: no se toca el camino de la solicitud. El agente deja la conversación en un log, y un proceso aparte la puntúa después. Si el evaluador se cae o es lento, el usuario no lo nota.
+
+- **Por qué Loki y no Tempo.** Las dos funcionan. Un log con el cuerpo en JSON se filtra y se pagina fácil (`query_range` con un cursor de tiempo). Además, el `trace_id` ya viaja en cada log, así que se salta igual a la traza.
+- **Cursor y margen.** Cada ciclo pide "desde donde terminé la vez pasada hasta *ahora menos 15 s*". Loki tarda unos segundos en tener disponible un log recién llegado. Sin margen, se perderían los que estaban en camino.
+- **Logs enlazados.** El evaluador escribe su WARNING "dentro" de la traza original: crea un contexto con ese `trace_id` antes de loguear (`_en_la_traza_de` en `evaluador/app/main.py`). En Grafana, del aviso se llega directo a la conversación que falló.
+
+### Reglas frente a un LLM como juez
+
+| | Reglas (lo que hay aquí) | LLM como juez |
+|---|---|---|
+| Costo | gratis | tokens por cada respuesta evaluada |
+| Velocidad | milisegundos | segundos |
+| Explicable | sí: dice qué regla falló | a medias: explica, pero puede cambiar de opinión |
+| Entiende el sentido | no | sí |
+
+Lo habitual es combinarlos: reglas sobre el 100 % de las respuestas y un juez sobre una muestra, por ejemplo el 5 %. El juez se calibra contra respuestas etiquetadas a mano.
+
+### Falsos positivos del detector de injection
+
+El detector es una lista de expresiones regulares (`agente/app/seguridad.py`) y bloquea "¿Venden token para el parqueadero?". El evaluador da una **segunda opinión** sobre cada bloqueo: si la regla es ambigua (`secretos`, `exfiltracion`), el mensaje habla de comprar y no trae verbos de ataque, lo marca como probable falso positivo. El panel "Bloqueos injustos" lo muestra.
+
+Es una estimación, porque la segunda opinión también es una regla. Para medirlo de verdad, alguien etiqueta a mano una muestra.
+
+### Privacidad: el contenido es opt-in
+
+Guardar lo que escribe el usuario es delicado: puede incluir nombres, teléfonos o direcciones. Por eso las convenciones GenAI de OpenTelemetry dejan la captura de contenido apagada por defecto, con la variable `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT`. Aquí se enciende solo en `compose.yaml`, para el laboratorio. En producción haría falta:
+
+- **Redactar** datos personales antes de enviar el log, en el agente o con un procesador del OTel Collector.
+- **Retención corta** para esos logs en Loki (días, no meses) y acceso restringido.
+- **Avisar** al usuario en la política de privacidad. En Colombia aplica la Ley 1581 de protección de datos.
+
+### Preguntas de entrevista
+
+- *¿Cómo sabes si tu agente responde bien en producción?* Con evaluaciones en línea: reglas baratas sobre todo el tráfico y un LLM juez sobre una muestra. El resultado se publica como un SLO de calidad, con su alerta, igual que la disponibilidad.
+- *¿Por qué el evaluador no corre dentro de la solicitud?* Porque añadiría latencia y un punto de falla al camino del usuario. Evaluar dentro de la solicitud solo se justifica cuando hay que **bloquear** una respuesta mala antes de enviarla (guardrails); para medir, basta hacerlo después.
+- *¿Qué riesgo trae guardar las conversaciones?* Exposición de datos personales. Por eso la captura es opt-in, se redacta y se guarda poco tiempo.
+
 ## Dependencias
 
 Las versiones exactas están en `agente/requirements.txt`, resueltas con Python 3.12 dentro de Docker. Para actualizarlas:

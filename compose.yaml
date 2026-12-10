@@ -15,12 +15,17 @@ services:
       PROVEEDOR: ${PROVEEDOR:-simulado}
       FALLA_HERRAMIENTA: ${FALLA_HERRAMIENTA:-0}
       FALLA_LLM: ${FALLA_LLM:-0}
+      FALLA_CALIDAD: ${FALLA_CALIDAD:-0}
       LATENCIA_FACTOR: ${LATENCIA_FACTOR:-1}
       ENTORNO: local
       OTEL_SERVICE_NAME: agente-ferreteria
       OTEL_EXPORTER_OTLP_ENDPOINT: http://observabilidad:4318
       # Usa los nombres estables de las convenciones HTTP (http.server.request.duration en segundos).
       OTEL_SEMCONV_STABILITY_OPT_IN: http
+      # Guarda el texto de cada conversación en los logs para que el evaluador lo puntúe.
+      # Es opt-in porque incluye lo que escribe el usuario: en producción hay que redactar
+      # datos personales y dar a Loki una retención corta (ver docs/aprendizaje.md).
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"
     ports:
       # 8010 en tu equipo (el 8000 suele estar ocupado); 8000 dentro del contenedor.
       - "127.0.0.1:${AGENTE_PUERTO:-8010}:8000"
@@ -28,6 +33,26 @@ services:
       observabilidad:
         condition: service_healthy
     mem_limit: 256m
+    restart: unless-stopped
+
+  # Puntúa cada minuto las respuestas nuevas del agente (las lee de Loki) y publica
+  # métricas de calidad. Ver evaluador/app/main.py.
+  evaluador:
+    build:
+      context: ./evaluador
+      additional_contexts:
+        agente: ./agente # para reutilizar agente/requirements.txt
+    image: torre-control-ia/evaluador:local
+    environment:
+      LOKI_URL: http://observabilidad:3100
+      EVALUADOR_INTERVALO: ${EVALUADOR_INTERVALO:-60}
+      ENTORNO: local
+      OTEL_SERVICE_NAME: evaluador
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observabilidad:4318
+    depends_on:
+      observabilidad:
+        condition: service_healthy
+    mem_limit: 128m
     restart: unless-stopped
 
   # Imagen todo en uno de Grafana: OTel Collector + Prometheus + Tempo + Loki + Grafana.

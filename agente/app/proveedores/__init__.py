@@ -16,7 +16,7 @@ DISPONIBLES = ("simulado",)
 
 def crear_proveedor(config: Config, azar: random.Random) -> Proveedor:
     if config.proveedor == "simulado":
-        return ProveedorSimulado(azar, config.latencia_factor)
+        return ProveedorSimulado(azar, config.latencia_factor, config.falla_calidad)
     raise ValueError(
         f"Proveedor desconocido o aún no implementado: {config.proveedor!r}. Disponibles: {', '.join(DISPONIBLES)}"
     )

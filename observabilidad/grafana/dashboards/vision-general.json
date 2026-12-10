@@ -1,7 +1,7 @@
 {
   "uid": "torre-vision-general",
   "title": "Torre de Control IA · Visión general",
-  "description": "Salud del agente: tráfico, errores, latencia, SLO, trazas y logs.",
+  "description": "Salud del agente: tráfico, errores, latencia, SLO, calidad, trazas y logs.",
   "tags": [
     "torre-control-ia",
     "slo"
@@ -641,13 +641,242 @@
     },
     {
       "type": "row",
-      "title": "Trazas y logs",
+      "title": "Calidad de respuestas (evaluador)",
       "collapsed": false,
       "panels": [],
       "id": 13,
       "gridPos": {
         "x": 0,
         "y": 22,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Calidad",
+      "description": "SLO de calidad: respuestas que pasaron las tres revisiones del evaluador (cita la fuente, cifras fieles a las herramientas, sin datos internos). Objetivo: ≥ 90 %.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(evaluador_respuestas_total{service_name=\"evaluador\",veredicto=\"aprobada\"}[$__range])) / sum(increase(evaluador_respuestas_total{service_name=\"evaluador\"}[$__range]))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "red"
+              },
+              {
+                "value": 0.9,
+                "color": "green"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "background",
+        "graphMode": "none"
+      },
+      "id": 14,
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 4,
+        "h": 8
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Bloqueos injustos",
+      "description": "Estimación de falsos positivos del detector de injection: bloqueos que, según la segunda opinión del evaluador, eran preguntas legítimas (p. ej. «¿venden token para el parqueadero?»).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(sum(increase(evaluador_bloqueos_total{service_name=\"evaluador\",veredicto=\"probable_falso_positivo\"}[$__range])) or vector(0)) / sum(increase(evaluador_bloqueos_total{service_name=\"evaluador\"}[$__range]))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 0.05,
+                "color": "orange"
+              },
+              {
+                "value": 0.2,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "background",
+        "graphMode": "none"
+      },
+      "id": 15,
+      "gridPos": {
+        "x": 4,
+        "y": 23,
+        "w": 4,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Revisiones fallidas por tipo",
+      "description": "Respuestas por minuto que fallan cada revisión. Prueba con make degradar.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (revision) (rate(evaluador_revisiones_total{service_name=\"evaluador\",resultado=\"falla\"}[5m])) * 60",
+          "legendFormat": "{{revision}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "id": 16,
+      "gridPos": {
+        "x": 8,
+        "y": 23,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Bloqueos según el evaluador",
+      "description": "Bloqueos por minuto: confirmados como ataque o probables falsos positivos.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (veredicto) (rate(evaluador_bloqueos_total{service_name=\"evaluador\"}[5m])) * 60",
+          "legendFormat": "{{veredicto}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "id": 17,
+      "gridPos": {
+        "x": 16,
+        "y": 23,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "type": "row",
+      "title": "Trazas y logs",
+      "collapsed": false,
+      "panels": [],
+      "id": 18,
+      "gridPos": {
+        "x": 0,
+        "y": 31,
         "w": 24,
         "h": 1
       }
@@ -673,10 +902,10 @@
           "tableType": "traces"
         }
       ],
-      "id": 14,
+      "id": 19,
       "gridPos": {
         "x": 0,
-        "y": 23,
+        "y": 32,
         "w": 12,
         "h": 10
       }
@@ -684,7 +913,7 @@
     {
       "type": "logs",
       "title": "Logs del agente",
-      "description": "Cada log lleva trace_id: desde aquí se salta a la traza.",
+      "description": "Cada log lleva trace_id: desde aquí se salta a la traza. Oculta los eventos que lee el evaluador (evento=respuesta).",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -696,7 +925,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{service_name=\"agente-ferreteria\"}"
+          "expr": "{service_name=\"agente-ferreteria\"} | evento!=\"respuesta\""
         }
       ],
       "options": {
@@ -705,10 +934,10 @@
         "sortOrder": "Descending",
         "enableLogDetails": true
       },
-      "id": 15,
+      "id": 20,
       "gridPos": {
         "x": 12,
-        "y": 23,
+        "y": 32,
         "w": 12,
         "h": 10
       }

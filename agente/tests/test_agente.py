@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import dataclasses
+import json
+import logging
 
 import pytest
 
@@ -83,3 +85,32 @@ async def test_max_pasos_corta_el_bucle(config):
     r = await agente.responder("¿Hay cemento?")
     assert r.pasos == 1
     assert "No logré completar" in r.respuesta
+
+
+async def test_evento_para_evaluar_solo_con_captura(config, caplog):
+    caplog.set_level(logging.INFO, logger="app.agente.evaluable")
+    sin_captura = construir_agente(config)
+    await sin_captura.responder("¿Cuánto cuesta el tubo PVC?")
+    assert not [r for r in caplog.records if r.name == "app.agente.evaluable"]
+
+    con_captura = construir_agente(dataclasses.replace(config, capturar_contenido=True))
+    await con_captura.responder("¿Cuánto cuesta el tubo PVC?")
+    (registro,) = [r for r in caplog.records if r.name == "app.agente.evaluable"]
+    assert registro.evento == "respuesta"
+    assert registro.resultado == "ok"
+    cuerpo = json.loads(registro.getMessage())
+    assert cuerpo["mensaje"] == "¿Cuánto cuesta el tubo PVC?"
+    assert "$14.500" in cuerpo["respuesta"]
+    assert cuerpo["herramientas"][0]["nombre"] == "buscar_producto"
+    assert cuerpo["herramientas"][0]["error"] is False
+
+
+async def test_falla_calidad_degrada_respuestas_con_herramientas(config):
+    agente = construir_agente(dataclasses.replace(config, falla_calidad=1.0))
+    sana = construir_agente(config)
+    for pregunta in ["¿Cuánto cuesta el tubo PVC?", "¿Hay alicate universal?", "¿Puedo pagar con Bre-B?"]:
+        degradada = await agente.responder(pregunta)
+        correcta = await sana.responder(pregunta)
+        assert degradada.respuesta != correcta.respuesta
+    # Sin herramientas no hay nada que degradar.
+    assert (await agente.responder("Hola")).respuesta == (await sana.responder("Hola")).respuesta
