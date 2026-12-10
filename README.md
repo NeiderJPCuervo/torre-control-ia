@@ -12,7 +12,7 @@ Requiere Docker con Compose (unos 1,5 GB de RAM libres).
 
 ```bash
 docker compose up -d --build --wait
-docker compose --profile trafico run --rm --no-deps trafico  # 2 minutos de tráfico simulado
+docker compose --profile trafico run --rm --no-deps trafico  # 2 minutos de carga con Locust
 ```
 
 | Qué | Dónde |
@@ -37,12 +37,23 @@ Practica caos y mira cómo reaccionan los dashboards y las alertas:
 make caos                   # 30 % de fallas en herramientas y 5 % en el modelo
 make lento                  # el agente responde 3 veces más lento
 make degradar               # el 30 % de las respuestas sale mal (sin fuente, cifras inventadas)
-SEGUNDOS=900 make trafico   # 15 minutos de tráfico
+SEGUNDOS=900 make trafico   # 15 minutos de carga (Locust)
 make alertas                # qué alertas están en Pending o Firing
 make calma                  # vuelve a la normalidad
 ```
 
 `make` sin argumentos lista todos los atajos.
+
+**Pruebas de carga** con [Locust](https://locust.io) (`carga/locustfile.py`), en tres perfiles:
+
+```bash
+make trafico     # normal: 3 usuarios, 5 % de ataques (PERFIL, SEGUNDOS y USUARIOS se pueden cambiar)
+make pico        # 3 → 15 → 3 usuarios en 6 min: ¿aguanta el agente un pico?
+make ataque      # 50 % de intentos de prompt injection: ninguno debe pasar
+make locust      # interfaz web con gráficos en vivo: http://127.0.0.1:8089
+```
+
+Locust mide la latencia desde el cliente por tipo de pregunta y cuenta como falla cualquier respuesta que no sea 200 o un ataque que no se bloqueó.
 
 ## Alertas
 
@@ -107,10 +118,10 @@ make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.
 
 ## Estado
 
-Fase 1 de 4 terminada; fase 2 en curso (alertas, runbooks y evaluador de calidad listos). Siguientes pasos en la [hoja de ruta](docs/hoja-de-ruta.md): Locust, Ollama y Claude, Kubernetes, Terraform y la nube.
+Fase 1 de 4 terminada; fase 2 en curso (alertas, runbooks, evaluador de calidad y pruebas de carga listos). Siguientes pasos en la [hoja de ruta](docs/hoja-de-ruta.md): Ollama y Claude, Kubernetes, Terraform y la nube.
 
 ---
 
 ## English summary
 
-**AI Control Tower** is an observability and operations platform for AI agents. A demo hardware-store agent (FastAPI, tool calling over SQLite) emits OpenTelemetry traces, metrics and logs following the GenAI semantic conventions. These go to an OTel Collector → Prometheus, Tempo and Loki → Grafana, with dashboards defined as code: golden signals, SLOs, per-conversation traces, token usage, USD cost and blocked prompt-injection attempts. An online evaluator reads each answer from Loki, scores it with rules (cites its source, numbers match the tool results, no leaked internals) and publishes a quality SLO, plus an estimate of the injection detector's false-positive rate. A simulated LLM provider is the default, so the whole stack runs on a 6 GB laptop and in CI at no cost; Ollama and Claude providers are on the roadmap. Alert rules, contact points and notification policies are provisioned as code too (error rate, p95 latency, projected monthly spend, missing telemetry, multiwindow SLO burn rate and answer quality), each with a runbook, delivered to Telegram and to a local webhook receiver used in CI. CI runs lint, 61 tests and an end-to-end smoke test that checks telemetry actually reaches each backend and that a test notification is delivered. Next: Locust load profiles, Ollama and Claude providers, Kubernetes (k3d + Kustomize), supply-chain checks (Trivy, SBOM) and Terraform on a cloud VM.
+**AI Control Tower** is an observability and operations platform for AI agents. A demo hardware-store agent (FastAPI, tool calling over SQLite) emits OpenTelemetry traces, metrics and logs following the GenAI semantic conventions. These go to an OTel Collector → Prometheus, Tempo and Loki → Grafana, with dashboards defined as code: golden signals, SLOs, per-conversation traces, token usage, USD cost and blocked prompt-injection attempts. An online evaluator reads each answer from Loki, scores it with rules (cites its source, numbers match the tool results, no leaked internals) and publishes a quality SLO, plus an estimate of the injection detector's false-positive rate. A simulated LLM provider is the default, so the whole stack runs on a 6 GB laptop and in CI at no cost; Ollama and Claude providers are on the roadmap. Alert rules, contact points and notification policies are provisioned as code too (error rate, p95 latency, projected monthly spend, missing telemetry, multiwindow SLO burn rate and answer quality), each with a runbook, delivered to Telegram and to a local webhook receiver used in CI. Load tests use Locust with normal, spike and attack profiles; the attack profile fails if any injection attempt gets past the detector. CI runs lint, 61 tests and an end-to-end smoke test (including a short Locust run) that checks telemetry actually reaches each backend and that a test notification is delivered. Next: Ollama and Claude providers, Kubernetes (k3d + Kustomize), supply-chain checks (Trivy, SBOM) and Terraform on a cloud VM.

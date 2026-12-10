@@ -55,6 +55,13 @@ evaluo_respuestas() {
 }
 INTENTOS=75 esperar "el evaluador puntuó la respuesta y publicó su métrica" evaluo_respuestas
 
+echo "Carga"
+# 20 s de Locust con el perfil de ataque. Termina con código 1 si alguna solicitud
+# no dio 200 o si algún intento de prompt injection pasó el detector.
+PERFIL=ataque SEGUNDOS=20 docker compose --profile trafico run --rm --no-deps trafico >/dev/null 2>&1 \
+  && ok "Locust: 20 s de carga sin fallas y ningún ataque pasó el detector" \
+  || falla "Locust reportó fallas: PERFIL=ataque SEGUNDOS=20 make trafico"
+
 echo "Alertas"
 reglas_cargadas() {
   local reglas; reglas=$(curl -sf "$GRAFANA/api/v1/provisioning/alert-rules")

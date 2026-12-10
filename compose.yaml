@@ -1,7 +1,7 @@
 # Torre de Control IA: entorno local (fase 1).
 #
 #   docker compose up -d --build        levanta agente + observabilidad
-#   docker compose --profile trafico run --rm --no-deps trafico   genera 2 minutos de tráfico
+#   docker compose --profile trafico run --rm --no-deps trafico   2 minutos de carga con Locust
 #
 # Los puertos solo escuchan en 127.0.0.1: nada queda expuesto a tu red.
 
@@ -101,15 +101,40 @@ services:
     mem_limit: 64m
     restart: unless-stopped
 
+  # Pruebas de carga con Locust (carga/locustfile.py), sin interfaz: `make trafico`.
+  # PERFIL=normal|pico|ataque, SEGUNDOS de duración y USUARIOS simultáneos.
   trafico:
     profiles: ["trafico"]
-    image: python:3.12-slim
-    command: ["python", "/scripts/trafico.py", "--url", "http://agente:8000", "--segundos", "${SEGUNDOS:-120}"]
+    image: locustio/locust:2.48.0
+    command: >-
+      -f /mnt/carga/locustfile.py --headless --only-summary
+      -u ${USUARIOS:-3} -r 1 -t ${SEGUNDOS:-120}s --host http://agente:8000
+    environment:
+      PERFIL: ${PERFIL:-normal}
+      SEGUNDOS: ${SEGUNDOS:-120}
     volumes:
-      - ./scripts:/scripts:ro
+      - ./carga:/mnt/carga:ro
     depends_on:
       agente:
         condition: service_healthy
+    mem_limit: 256m
+
+  # Locust con interfaz web en http://127.0.0.1:8089: `make locust`.
+  locust:
+    profiles: ["locust"]
+    image: locustio/locust:2.48.0
+    command: -f /mnt/carga/locustfile.py --host http://agente:8000 -u ${USUARIOS:-3} -r 1
+    environment:
+      PERFIL: ${PERFIL:-normal}
+      SEGUNDOS: ${SEGUNDOS:-120}
+    ports:
+      - "127.0.0.1:8089:8089"
+    volumes:
+      - ./carga:/mnt/carga:ro
+    depends_on:
+      agente:
+        condition: service_healthy
+    mem_limit: 256m
 
 volumes:
   datos-observabilidad:

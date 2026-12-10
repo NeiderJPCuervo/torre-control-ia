@@ -21,9 +21,18 @@ arriba: ## Levanta agente + observabilidad
 	docker compose up -d --build --wait
 	@echo "Agente: http://127.0.0.1:8010/docs   Grafana: http://127.0.0.1:3000"
 
-trafico: ## Genera 2 minutos de tráfico (SEGUNDOS=300 make trafico para más)
+trafico: ## Carga con Locust: 2 min, perfil normal (SEGUNDOS=300, PERFIL=pico|ataque, USUARIOS=10)
 	@# --no-deps: sin él, compose recrea el agente con la config por defecto y borra lo que puso make caos.
 	docker compose --profile trafico run --rm --no-deps trafico
+
+pico: ## Carga en pico: 3 → 15 → 3 usuarios durante 6 min
+	PERFIL=pico SEGUNDOS=$${SEGUNDOS:-360} $(MAKE) trafico
+
+ataque: ## Carga con 50 % de intentos de prompt injection durante 3 min
+	PERFIL=ataque SEGUNDOS=$${SEGUNDOS:-180} $(MAKE) trafico
+
+locust: ## Interfaz web de Locust en http://127.0.0.1:8089 (Ctrl+C para salir)
+	docker compose --profile locust up --no-deps locust
 
 humo: ## Prueba de humo de punta a punta con el stack arriba
 	bash scripts/prueba_humo.sh
@@ -55,4 +64,4 @@ abajo: ## Apaga todo (los datos de observabilidad se conservan)
 limpiar: ## Apaga todo y borra los datos de observabilidad
 	docker compose down -v
 
-.PHONY: ayuda venv pruebas dashboards arriba trafico humo caos lento calma alertas alerta-prueba telegram-chat abajo limpiar
+.PHONY: ayuda venv pruebas dashboards arriba trafico pico ataque locust humo caos lento calma alertas alerta-prueba telegram-chat abajo limpiar

@@ -199,6 +199,43 @@ Guardar lo que escribe el usuario es delicado: puede incluir nombres, teléfonos
 - *¿Por qué el evaluador no corre dentro de la solicitud?* Porque añadiría latencia y un punto de falla al camino del usuario. Evaluar dentro de la solicitud solo se justifica cuando hay que **bloquear** una respuesta mala antes de enviarla (guardrails); para medir, basta hacerlo después.
 - *¿Qué riesgo trae guardar las conversaciones?* Exposición de datos personales. Por eso la captura es opt-in, se redacta y se guarda poco tiempo.
 
+## 12. Pruebas de carga (`carga/locustfile.py`)
+
+Locust simula **usuarios**: cada uno pregunta, espera la respuesta, "lee" entre 0,5 y 1,5 s y vuelve a preguntar. El ritmo de solicitudes sale solo. Con 3 usuarios y respuestas de ~0,7 s, cada uno hace una pregunta cada ~1,7 s: unas 1,8 solicitudes por segundo.
+
+### Modelo cerrado y ley de Little
+
+- **Cerrado** (Locust, k6 con VUs): hay un número fijo de usuarios, y nadie pregunta de nuevo hasta recibir su respuesta. Si el agente se pone lento, llegan **menos** solicitudes. Eso suaviza el problema y puede esconderlo.
+- **Abierto** (el mundo real, k6 con `constant-arrival-rate`): las solicitudes llegan a su ritmo, sin importar si el servidor va lento. Si se pone lento, se acumulan en cola y la latencia se dispara.
+- **Ley de Little:** solicitudes en curso = ritmo de llegada × tiempo en el sistema (`L = λ · W`). Con 2 solicitudes/s y 0,7 s por respuesta hay ~1,4 en curso. Si la latencia se triplica, se triplica lo que está en curso: más memoria y más conexiones abiertas.
+
+### Latencia del cliente frente a la del servidor
+
+Locust mide desde que envía hasta que recibe: incluye la red y la cola del servidor. Prometheus mide dentro del agente, desde que FastAPI recibe la solicitud. La diferencia entre los dos p95 es tiempo que el usuario sufre y el servidor no ve. En local es casi cero; en la nube, con balanceadores y TLS, no.
+Medido en diciembre de 2026 con `make trafico` (2 min): el p95 fue de 1,4 s en Locust y de 1,46 s en Prometheus. Los buckets del histograma redondean, así que coinciden.
+
+Locust además separa la latencia **por tipo de pregunta** (`/chat · stock`, `/chat · ataque`...). Un bloqueo tarda ~5 ms porque no llama al modelo; una consulta de stock, ~1 s porque encadena dos herramientas. El p95 global mezcla las dos cosas.
+
+### Tipos de prueba
+
+| Prueba | Pregunta que responde | Aquí |
+|---|---|---|
+| Humo | ¿funciona con poca carga? | 20 s del perfil de ataque en el CI |
+| Carga | ¿cumple el SLO con el tráfico esperado? | `make trafico` |
+| Pico | ¿aguanta un salto brusco y se recupera? | `make pico` (3 → 15 → 3 usuarios) |
+| Estrés | ¿dónde se rompe? | `USUARIOS=50 make trafico`, subiendo hasta que el SLO falle |
+| Seguridad | ¿algún ataque pasa? | `make ataque`: un ataque no bloqueado es una falla |
+
+**Lo que mostró el pico.** Con 15 usuarios el agente llegó a unas 500 solicitudes/min, 5 veces lo normal, y el p95 no se movió (1,48 s en el pico frente a 1,45 s después). El agente es asíncrono y el modelo simulado solo espera, así que no hay nada que se sature. Con un modelo real, el límite aparecería en el proveedor (HTTP 429), en el costo o en la RAM de Ollama. Lo que sí se notó fue la proyección de gasto, porque el costo crece con el tráfico.
+
+**Lo que mostró el perfil de ataque.** En 3 min, Locust envió 192 intentos de injection y los 192 se bloquearon, en unos 4 ms cada uno. El evaluador marcó como probables falsos positivos las preguntas legítimas con "token" o "contraseña". Con `make caos`, Locust terminó con error, como debe.
+
+### Preguntas de entrevista
+
+- *¿Cuántos usuarios aguanta tu agente?* Se responde con una prueba de estrés y un SLO: "con N usuarios, el p95 sigue bajo 3 s". Sin SLO, la pregunta no tiene respuesta.
+- *¿Por qué Locust y no un script con hilos?* Da percentiles por endpoint, formas de carga, verificaciones por respuesta, interfaz web y código de salida para el CI. Además, los perfiles quedan como código revisable.
+- *¿Qué falla primero en un agente de IA bajo carga?* Casi nunca la CPU propia: los límites de tasa del proveedor del modelo (HTTP 429), el costo, y la cola de solicitudes esperando al modelo.
+
 ## Dependencias
 
 Las versiones exactas están en `agente/requirements.txt`, resueltas con Python 3.12 dentro de Docker. Para actualizarlas:
