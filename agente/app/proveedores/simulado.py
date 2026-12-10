@@ -171,6 +171,7 @@ def _tema(texto: str) -> str:
 class ProveedorSimulado:
     nombre = "simulado"
     modelo = "simulado"
+    sistema = None  # usa el prompt del agente
 
     def __init__(self, azar: random.Random, latencia_factor: float = 1.0, falla_calidad: float = 0.0) -> None:
         self._azar = azar

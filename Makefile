@@ -46,7 +46,16 @@ lento: ## Reinicia el agente 3 veces más lento (dispara la alerta de latencia)
 degradar: ## Reinicia el agente con 30 % de respuestas de mala calidad (dispara la alerta de calidad)
 	FALLA_CALIDAD=0.3 docker compose up -d --wait agente
 
-calma: ## Quita la inyección de fallas, la lentitud y la mala calidad
+ollama: ## Modelo local: levanta Ollama, descarga el modelo (~1 GB la 1.ª vez) y usa PROVEEDOR=ollama
+	docker compose --profile ollama up -d --wait ollama
+	docker compose exec ollama ollama pull $${OLLAMA_MODELO:-qwen2.5:1.5b}
+	PROVEEDOR=ollama docker compose up -d --wait agente
+	@echo "El agente usa Ollama. 'make calma' vuelve al simulado; 'make ollama-apagar' libera la RAM."
+
+ollama-apagar: ## Detiene Ollama y libera su RAM (los modelos descargados se conservan)
+	docker compose --profile ollama stop ollama
+
+calma: ## Quita fallas, lentitud y mala calidad, y vuelve al proveedor simulado
 	docker compose up -d --wait agente
 
 alertas: ## Estado de cada alerta y últimas notificaciones recibidas
@@ -64,4 +73,4 @@ abajo: ## Apaga todo (los datos de observabilidad se conservan)
 limpiar: ## Apaga todo y borra los datos de observabilidad
 	docker compose down -v
 
-.PHONY: ayuda venv pruebas dashboards arriba trafico pico ataque locust humo caos lento calma alertas alerta-prueba telegram-chat abajo limpiar
+.PHONY: ayuda venv pruebas dashboards arriba trafico pico ataque locust ollama ollama-apagar humo caos lento calma alertas alerta-prueba telegram-chat abajo limpiar

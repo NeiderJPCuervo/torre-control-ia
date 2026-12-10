@@ -40,6 +40,8 @@ class RespuestaLLM:
     modelo: str
     # Igual que la API de Claude: "end_turn", "tool_use", "max_tokens" o "refusal".
     motivo_fin: str
+    # Datos propios del proveedor que van al span "chat" (p. ej. tokens/s de Ollama).
+    atributos: dict[str, Any] = field(default_factory=dict)
 
 
 class ErrorProveedor(Exception):
@@ -50,6 +52,9 @@ class Proveedor(Protocol):
     # Valor de gen_ai.provider.name según las convenciones de OpenTelemetry.
     nombre: str
     modelo: str
+    # Prompt del sistema propio del proveedor, o None para usar el del agente.
+    # Cada modelo responde distinto a las mismas instrucciones.
+    sistema: str | None
 
     async def generar(
         self, sistema: str, mensajes: list[Mensaje], herramientas: list[dict[str, Any]]

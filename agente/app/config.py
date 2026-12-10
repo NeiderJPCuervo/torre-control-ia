@@ -46,6 +46,11 @@ class Config:
     # Guardar el texto de las conversaciones en los logs (opt-in, como piden las
     # convenciones GenAI de OpenTelemetry). El evaluador de calidad lo necesita.
     capturar_contenido: bool = False
+    # Proveedor "ollama": modelo local servido por Ollama (ver compose.yaml, perfil ollama).
+    ollama_url: str = "http://ollama:11434"
+    ollama_modelo: str = "qwen2.5:1.5b"
+    # En CPU, una respuesta larga puede tardar decenas de segundos.
+    ollama_timeout_s: float = 120.0
 
     @classmethod
     def desde_entorno(cls) -> Config:
@@ -60,4 +65,7 @@ class Config:
             latencia_factor=_float("LATENCIA_FACTOR", cls.latencia_factor),
             semilla=_int("SEMILLA", None),
             capturar_contenido=_bool("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"),
+            ollama_url=os.getenv("OLLAMA_URL", cls.ollama_url).strip(),
+            ollama_modelo=os.getenv("OLLAMA_MODELO", cls.ollama_modelo).strip(),
+            ollama_timeout_s=_float("OLLAMA_TIMEOUT_S", cls.ollama_timeout_s),
         )
