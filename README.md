@@ -172,9 +172,10 @@ make comparar    # 5 min de carga y luego una fila de esta tabla: p50, p95, erro
 
 ```bash
 make venv        # entorno virtual con dependencias de desarrollo
-make pruebas     # ruff + zizmor + mypy estricto + 173 pruebas con cobertura (lo mismo que el CI)
+make pruebas     # ruff + zizmor + mypy estricto + 180 pruebas con cobertura (lo mismo que el CI)
 make humo        # prueba de punta a punta con el stack arriba
 make k8s-validar # valida los manifiestos de Kubernetes con kubeconform
+make evals       # 22 preguntas doradas contra el agente (también con PROVEEDOR=ollama o claude)
 make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.py
 ```
 

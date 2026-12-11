@@ -34,7 +34,10 @@ INTENCIONES: list[tuple[str, re.Pattern[str]]] = [
         ),
     ),
     ("pedido", re.compile(r"\b(pedido|comprar|compro|llevar|encarg\w*|ordenar|quiero|pedir)\b")),
-    ("stock", re.compile(r"\b(hay|stock|disponible\w*|quedan|existencias|inventario|tienen|tienes)\b")),
+    (
+        "stock",
+        re.compile(r"\b(hay|stock|disponible\w*|quedan|existencias|inventario|tienen|tienes|venden|vende|manejan)\b"),
+    ),
     ("precio", re.compile(r"\b(precio\w*|cuesta\w*|vale|valen|cuanto)\b")),
 ]
 
@@ -113,6 +116,9 @@ VACIAS = set(
         "tienen",
         "tiene",
         "tienes",
+        "venden",
+        "vende",
+        "manejan",
         "inventario",
         "existencias",
         "puedo",
