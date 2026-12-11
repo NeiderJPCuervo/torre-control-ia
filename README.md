@@ -166,7 +166,7 @@ El mismo agente, las mismas preguntas y los mismos dashboards con tres modelos d
 make comparar    # 5 min de carga y luego una fila de esta tabla: p50, p95, errores, costo, tokens y calidad
 ```
 
-`make comparar` usa [`scripts/comparar_modelos.py`](scripts/comparar_modelos.py), que consulta Prometheus y agrupa por modelo. Ojo con Claude: 5 minutos de carga son cientos de respuestas pagadas, así que calcula el gasto antes o usa `SEGUNDOS=60 USUARIOS=1 make comparar`.
+`make comparar` usa [`scripts/comparar_modelos.py`](scripts/comparar_modelos.py), que consulta Prometheus y agrupa por modelo. Ojo con Claude: 5 minutos de carga son cientos de respuestas pagadas. Además, si el gasto del día llega al tope (`TOPE_DIARIO_USD`), el agente pasa al simulado a mitad de la medición y la tabla mezcla los dos modelos. Empieza con algo corto, como `SEGUNDOS=60 USUARIOS=1 make comparar`.
 
 ## Desarrollo
 
