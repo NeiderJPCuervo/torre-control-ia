@@ -57,7 +57,7 @@ class GastoDiario:
                 "INSERT INTO gasto (dia, usd) VALUES (?, ?) ON CONFLICT(dia) DO UPDATE SET usd = usd + excluded.usd",
                 (dia, usd),
             )
-            return db.execute("SELECT usd FROM gasto WHERE dia = ?", (dia,)).fetchone()[0]
+            return float(db.execute("SELECT usd FROM gasto WHERE dia = ?", (dia,)).fetchone()[0])
 
 
 class Guardian:

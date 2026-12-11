@@ -172,7 +172,7 @@ make comparar    # 5 min de carga y luego una fila de esta tabla: p50, p95, erro
 
 ```bash
 make venv        # entorno virtual con dependencias de desarrollo
-make pruebas     # ruff + 121 pruebas del agente y del evaluador (lo mismo que el CI)
+make pruebas     # ruff + mypy estricto + 125 pruebas con cobertura (lo mismo que el CI)
 make humo        # prueba de punta a punta con el stack arriba
 make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.py
 ```

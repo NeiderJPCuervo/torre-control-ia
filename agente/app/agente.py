@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -20,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from opentelemetry.trace import SpanKind, Status, StatusCode
+from opentelemetry.util.types import AttributeValue
 
 from .config import Config
 from .costos import TablaCostos
@@ -106,7 +108,7 @@ class Agente:
         # Toda la solicitud usa el mismo proveedor, aunque el tope se supere a mitad.
         proveedor = self.guardian.proveedor()
         base = self._etiquetas(proveedor)
-        atributos = {
+        atributos: dict[str, AttributeValue] = {
             "gen_ai.operation.name": "invoke_agent",
             "gen_ai.agent.name": self.nombre,
             "gen_ai.conversation.id": conversacion_id,
@@ -202,7 +204,7 @@ class Agente:
                 return
             mensajes.append(Mensaje("asistente", respuesta.texto, llamadas=respuesta.llamadas, crudo=respuesta.crudo))
             for llamada in respuesta.llamadas:
-                resultado = self._ejecutar_herramienta(llamada)
+                resultado = await self._ejecutar_herramienta(llamada)
                 mensajes.append(resultado)
                 r.herramientas.append(llamada.nombre)
                 detalle = {"nombre": llamada.nombre, "resultado": json.loads(resultado.contenido)}
@@ -256,7 +258,7 @@ class Agente:
             )
             return respuesta, costo
 
-    def _ejecutar_herramienta(self, llamada: LlamadaHerramienta) -> Mensaje:
+    async def _ejecutar_herramienta(self, llamada: LlamadaHerramienta) -> Mensaje:
         inst = instrumentos()
         atributos = {
             "gen_ai.operation.name": "execute_tool",
@@ -269,7 +271,10 @@ class Agente:
             es_error = True
             try:
                 self.fallas.tal_vez_fallar_herramienta(llamada.nombre)
-                resultado = self.herramientas.ejecutar(llamada.nombre, llamada.argumentos)
+                # SQLite es bloqueante: en un hilo aparte, el event loop sigue atendiendo otras
+                # solicitudes mientras tanto. to_thread copia el contexto, así que los spans que
+                # se abran adentro siguen colgando de este execute_tool.
+                resultado = await asyncio.to_thread(self.herramientas.ejecutar, llamada.nombre, llamada.argumentos)
                 estado, es_error = "ok", False
             except ErrorHerramienta as error:
                 # Error de negocio (sin stock, código inexistente): el sistema funciona bien.

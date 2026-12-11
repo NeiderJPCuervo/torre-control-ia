@@ -6,6 +6,7 @@ import logging
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 log = logging.getLogger(__name__)
 
@@ -64,7 +65,7 @@ class TablaCostos:
         ) / 1_000_000
 
 
-def _precio(datos: dict) -> Precio:
+def _precio(datos: dict[str, Any]) -> Precio:
     def opcional(clave: str) -> float | None:
         return float(datos[clave]) if clave in datos else None
 

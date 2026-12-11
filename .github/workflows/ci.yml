@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   calidad:
-    name: Lint y pruebas
+    name: Lint, tipos y pruebas
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -34,12 +34,22 @@ jobs:
         run: |
           python observabilidad/grafana/generar.py
           git diff --exit-code observabilidad/grafana/dashboards
-      - name: Pruebas del agente
+      - name: Tipos (mypy estricto)
+        run: |
+          (cd agente && mypy)
+          (cd evaluador && mypy)
+      # La cobertura sale en la terminal y en el resumen del job. Falla si baja del mínimo
+      # de cada pyproject.toml (fail_under).
+      - name: Pruebas del agente con cobertura
         working-directory: agente
-        run: pytest -q
-      - name: Pruebas del evaluador
+        run: |
+          echo "### Cobertura del agente" >> "$GITHUB_STEP_SUMMARY"
+          pytest -q --cov --cov-report=term --cov-report=markdown-append:"$GITHUB_STEP_SUMMARY"
+      - name: Pruebas del evaluador con cobertura
         working-directory: evaluador
-        run: pytest -q
+        run: |
+          echo "### Cobertura del evaluador" >> "$GITHUB_STEP_SUMMARY"
+          pytest -q --cov --cov-report=term --cov-report=markdown-append:"$GITHUB_STEP_SUMMARY"
 
   humo:
     name: Prueba de humo con Docker Compose

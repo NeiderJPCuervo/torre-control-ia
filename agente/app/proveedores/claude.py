@@ -130,7 +130,10 @@ class ProveedorClaude:
 
     async def generar(self, sistema: str, mensajes: list[Mensaje], herramientas: list[dict[str, Any]]) -> RespuestaLLM:
         try:
-            mensaje = await self._cliente.beta.messages.create(
+            # Los parámetros van como dicts simples, no como los TypedDict del SDK: mypy no los
+            # puede emparejar con las sobrecargas de create(). El SDK los valida al enviar y
+            # las pruebas de test_claude.py cubren la forma de la petición.
+            mensaje = await self._cliente.beta.messages.create(  # type: ignore[call-overload]
                 model=self.modelo,
                 max_tokens=self.max_tokens,
                 # El orden de la caché es herramientas → sistema → mensajes: este punto cubre los dos primeros.

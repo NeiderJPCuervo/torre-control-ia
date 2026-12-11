@@ -8,7 +8,7 @@ from opentelemetry import trace
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
-from app.main import Instrumentos, procesar
+from app.main import Instrumentos, ciclo, procesar
 from app.revisiones import Registro
 
 TRACE = "0af7651916cd43dd8448eb211c80319c"
@@ -52,3 +52,37 @@ def test_procesar_publica_metricas_y_enlaza_la_traza(caplog):
     assert datos["evaluador.bloqueos"] == {(("regla", "secretos"), ("veredicto", "probable_falso_positivo")): 1}
     # El WARNING de la respuesta reprobada se emitió dentro de la traza de la solicitud original.
     assert vistos == [TRACE]
+
+
+class LectorFalso:
+    def __init__(self, registros: list[Registro] | None = None, error: Exception | None = None) -> None:
+        self._registros = registros or []
+        self._error = error
+
+    def nuevos(self) -> list[Registro]:
+        if self._error:
+            raise self._error
+        return self._registros
+
+
+def instrumentos() -> tuple[Instrumentos, InMemoryMetricReader]:
+    lector = InMemoryMetricReader()
+    return Instrumentos(MeterProvider(metric_readers=[lector]).get_meter("prueba")), lector
+
+
+def test_ciclo_evalua_lo_nuevo(caplog):
+    inst, metricas = instrumentos()
+    buscar = {"nombre": "buscar_producto", "resultado": {"precio_venta": 14500.0}, "error": False}
+    registro = Registro(1, "precio tubo", "Tubo: $14.500 (fuente: catálogo)", "ok", [buscar], trace_id=TRACE)
+    with caplog.at_level(logging.INFO, logger="evaluador"):
+        ciclo(LectorFalso([registro]), inst)
+    assert puntos(metricas)["evaluador.respuestas"] == {(("veredicto", "aprobada"),): 1}
+    assert "1 evaluadas, 1 aprobadas, 0 bloqueos" in caplog.text
+
+
+def test_ciclo_sobrevive_a_loki_caido(caplog):
+    inst, metricas = instrumentos()
+    with caplog.at_level(logging.WARNING, logger="evaluador"):
+        ciclo(LectorFalso(error=OSError("conexión rechazada")), inst)
+    assert "No pude leer Loki: conexión rechazada" in caplog.text
+    assert metricas.get_metrics_data() is None  # no publicó nada
