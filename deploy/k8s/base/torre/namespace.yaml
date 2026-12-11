@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: torre
+  labels:
+    # Pod Security Admission en el nivel más estricto: Kubernetes rechaza cualquier
+    # pod que corra como root, pida privilegios o no declare su perfil seccomp.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest

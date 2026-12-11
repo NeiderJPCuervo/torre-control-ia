@@ -4,7 +4,7 @@ VENV := agente/.venv
 PY := $(VENV)/bin/python
 
 ayuda: ## Muestra esta ayuda
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-15s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-15s %s\n", $$1, $$2}'
 
 venv: ## Crea el entorno virtual local con las dependencias de desarrollo
 	python3 -m venv $(VENV) && $(VENV)/bin/pip install -q -r agente/requirements-dev.txt
@@ -92,10 +92,41 @@ alerta-prueba: ## Envía una notificación de prueba (receptor local y Telegram 
 telegram-chat: ## Muestra tu chat_id de Telegram (lee TELEGRAM_BOT_TOKEN de .env)
 	python3 scripts/alertas.py telegram-chat
 
+# Kubernetes local con k3d (fase 3). Siempre con --context k3d-torre: así nunca toca
+# otro clúster que tengas configurado en kubectl. Ver docs/kubernetes.md.
+K8S := kubectl --context k3d-torre
+K8S_IMAGENES := torre-control-ia/agente:local torre-control-ia/evaluador:local
+
+k8s-arriba: ## Crea el clúster k3d "torre" (si no existe), construye las imágenes y despliega la Torre
+	@docker compose ps -q 2>/dev/null | grep -q . && { echo "Compose está arriba y usa los mismos puertos: corre 'make abajo' primero."; exit 1; } || true
+	k3d cluster list torre >/dev/null 2>&1 || k3d cluster create --config deploy/k8s/k3d.yaml --wait
+	docker compose build agente evaluador
+	k3d image import --cluster torre $(K8S_IMAGENES)
+	$(K8S) apply -k deploy/k8s/local
+	@# Las imágenes "local" no cambian de nombre al reconstruirlas: reinicia para que se usen.
+	$(K8S) -n torre rollout restart deployment
+	$(K8S) -n torre rollout status deployment --timeout=180s
+	$(K8S) -n observabilidad rollout status deployment --timeout=300s
+	@echo "Agente: http://127.0.0.1:8010/docs   Grafana: http://127.0.0.1:3000"
+
+k8s-estado: ## Pods, servicios y consumo de recursos del clúster
+	$(K8S) get pods,svc,pvc -n torre -o wide
+	$(K8S) get pods,svc,pvc -n observabilidad -o wide
+	@$(K8S) top pods -A 2>/dev/null || true
+
+k8s-humo: ## Prueba de humo de punta a punta contra el clúster
+	HUMO_ENTORNO=k8s bash scripts/prueba_humo.sh
+
+k8s-validar: ## Valida los manifiestos con kubeconform (lo mismo que el CI)
+	kubectl kustomize deploy/k8s/local | kubeconform -strict -summary -kubernetes-version 1.35.0
+
+k8s-abajo: ## Borra el clúster k3d "torre" (y todo lo que tenía)
+	k3d cluster delete torre
+
 abajo: ## Apaga todo (los datos de observabilidad se conservan)
 	docker compose down
 
 limpiar: ## Apaga todo y borra los datos de observabilidad
 	docker compose down -v
 
-.PHONY: ayuda venv pruebas dashboards arriba trafico pico ataque locust comparar ollama ollama-apagar claude humo caos lento calma alertas alerta-prueba telegram-chat abajo limpiar
+.PHONY: ayuda venv pruebas dashboards arriba trafico pico ataque locust comparar ollama ollama-apagar claude humo caos lento calma alertas alerta-prueba telegram-chat k8s-arriba k8s-estado k8s-humo k8s-validar k8s-abajo abajo limpiar

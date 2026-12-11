@@ -69,6 +69,9 @@ El costo de un LLM depende de los tokens. Un detalle clave que muestra el dashbo
 1. **Calidad:** ruff (lint y formato), comprobación de que los dashboards JSON coinciden con `generar.py`, tipos con mypy en modo estricto y las pruebas con pytest y cobertura de líneas y ramas.
 2. **Humo:** levanta todo con Docker Compose y corre `scripts/prueba_humo.sh`. Verifica que la telemetría **de verdad** llega a Prometheus, Tempo y Grafana, que las reglas de alerta cargan y se evalúan sin error, y que una notificación de prueba llega al receptor local.
 
+3. **Manifiestos:** `kubeconform` valida lo que genera Kustomize contra el esquema de Kubernetes 1.35 (un campo mal escrito falla aquí y no al desplegar).
+4. **Kubernetes:** crea un clúster k3d, despliega la Torre y corre la misma prueba de humo contra él. Ver [kubernetes.md](kubernetes.md).
+
 **Pregunta:** *¿Qué prueba la prueba de humo que no prueban las unitarias?* Que las piezas funcionan juntas: red entre contenedores, puertos, versiones, exportadores y provisioning de Grafana.
 
 **Tipos con mypy (`strict = true`).** Python no revisa tipos al correr, mypy sí, antes. Lo que encontró al activarlo:

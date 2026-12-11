@@ -86,3 +86,59 @@ jobs:
       - name: Apagar
         if: always()
         run: docker compose down -v
+
+  manifiestos:
+    name: Manifiestos de Kubernetes
+    runs-on: ubuntu-24.04
+    env:
+      KUBECONFORM_VERSION: v0.8.0
+      # Del archivo CHECKSUMS de la release: si el binario cambia, el paso falla.
+      KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Instalar kubeconform (verificando su checksum)
+        run: |
+          curl -sSfLo /tmp/kubeconform.tgz \
+            "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  /tmp/kubeconform.tgz" | sha256sum -c -
+          sudo tar -xzf /tmp/kubeconform.tgz -C /usr/local/bin kubeconform
+      - name: Validar contra el esquema de Kubernetes 1.35
+        run: make k8s-validar
+
+  kubernetes:
+    name: Prueba de humo en Kubernetes (k3d)
+    needs: [calidad, manifiestos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      K3D_VERSION: v5.9.0
+      # Del archivo checksums.txt de la release.
+      K3D_SHA256: 06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Instalar k3d (verificando su checksum)
+        run: |
+          curl -sSfLo /tmp/k3d "https://github.com/k3d-io/k3d/releases/download/${K3D_VERSION}/k3d-linux-amd64"
+          echo "${K3D_SHA256}  /tmp/k3d" | sha256sum -c -
+          sudo install -m 0755 /tmp/k3d /usr/local/bin/k3d
+      - name: Crear el clúster y desplegar la Torre
+        run: make k8s-arriba
+      - name: Prueba de humo
+        run: make k8s-humo
+      - name: Estado del clúster si algo falló
+        if: failure()
+        run: |
+          make k8s-estado || true
+          kubectl --context k3d-torre get events -A --sort-by=.lastTimestamp | tail -40
+          for ns in torre observabilidad; do
+            for d in $(kubectl --context k3d-torre -n "$ns" get deployment -o name); do
+              kubectl --context k3d-torre -n "$ns" logs "$d" --all-containers --prefix --tail=100 || true
+            done
+          done
+      - name: Borrar el clúster
+        if: always()
+        run: k3d cluster delete torre

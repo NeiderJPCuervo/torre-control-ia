@@ -1,0 +1,67 @@
+# Recibe las notificaciones de Grafana (webhook) y las escribe en su log:
+#   kubectl --context k3d-torre -n observabilidad logs -f deploy/receptor-alertas
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: receptor-alertas
+  labels:
+    app.kubernetes.io/name: receptor-alertas
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: receptor-alertas
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: receptor-alertas
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534 # nobody
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: receptor
+          # La misma imagen base (y el mismo digest) que los Dockerfile del agente y el evaluador.
+          image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+          command: [python, -u, /scripts/receptor_alertas.py, --puerto, "8080"]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /salud, port: http }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: script
+          configMap:
+            name: receptor-alertas
+---
+apiVersion: v1
+kind: Service
+metadata:
+  # El mismo nombre que en compose: contactos.yaml apunta a http://receptor-alertas:8080.
+  name: receptor-alertas
+  labels:
+    app.kubernetes.io/name: receptor-alertas
+spec:
+  selector:
+    app.kubernetes.io/name: receptor-alertas
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
