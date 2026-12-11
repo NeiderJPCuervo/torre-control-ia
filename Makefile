@@ -9,8 +9,9 @@ ayuda: ## Muestra esta ayuda
 venv: ## Crea el entorno virtual local con las dependencias de desarrollo
 	python3 -m venv $(VENV) && $(VENV)/bin/pip install -q -r agente/requirements-dev.txt
 
-pruebas: ## Lint, formato y pruebas (lo mismo que el CI)
+pruebas: ## Lint, formato, auditoría del CI y pruebas (lo mismo que el CI)
 	$(VENV)/bin/ruff check . && $(VENV)/bin/ruff format --check .
+	$(VENV)/bin/zizmor --offline --quiet .github/
 	cd agente && .venv/bin/python -m pytest -q
 	cd evaluador && $(CURDIR)/$(VENV)/bin/python -m pytest -q
 

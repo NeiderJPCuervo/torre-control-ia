@@ -1,0 +1,75 @@
+# Dependabot: abre PRs cuando salen versiones nuevas de las dependencias.
+# Cada PR pasa por el CI como cualquier otro: tú decides si se fusiona.
+# Referencia: https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference
+version: 2
+
+updates:
+  # Acciones del CI. Están fijadas por SHA (ver docs/seguridad.md); Dependabot
+  # actualiza el SHA y el comentario con la versión a la vez.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: America/Bogota
+    # Espera unos días antes de proponer una versión recién publicada: si alguien
+    # secuestra un paquete, casi siempre se descubre y se retira en ese plazo.
+    cooldown:
+      default-days: 7
+    groups:
+      acciones:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+
+  # Librerías de Python del agente (el evaluador usa el mismo requirements.txt).
+  - package-ecosystem: pip
+    directory: /agente
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: America/Bogota
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      # Los paquetes de OpenTelemetry se publican juntos y deben ir en la misma versión.
+      opentelemetry:
+        patterns: ["opentelemetry-*"]
+      desarrollo:
+        patterns: ["pytest*", "ruff", "httpx2"]
+    commit-message:
+      prefix: deps
+
+  # Imagen base de Python de los Dockerfile.
+  - package-ecosystem: docker
+    directories:
+      - /agente
+      - /evaluador
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: America/Bogota
+    cooldown:
+      default-days: 7
+    groups:
+      imagen-base:
+        patterns: ["*"]
+    commit-message:
+      prefix: docker
+
+  # Imágenes de compose.yaml (otel-lgtm, Ollama, Locust...).
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: America/Bogota
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: docker

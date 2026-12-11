@@ -102,7 +102,7 @@ Detalle en [docs/arquitectura.md](docs/arquitectura.md). Decisiones en [docs/adr
 
 ```bash
 make venv        # entorno virtual con dependencias de desarrollo
-make pruebas     # ruff + 121 pruebas del agente y del evaluador (lo mismo que el CI)
+make pruebas     # ruff + zizmor + 121 pruebas del agente y del evaluador (lo mismo que el CI)
 make humo        # prueba de punta a punta con el stack arriba
 make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.py
 ```
@@ -127,9 +127,17 @@ make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.
 | `RECEPTOR_PUERTO` | `8020` | Puerto del receptor de alertas en tu equipo |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | vacías | Alertas por Telegram (solo en `.env`) |
 
+## Seguridad de la cadena de suministro
+
+Acciones del CI fijadas por SHA, imagen base por digest, auditoría de los workflows con [zizmor](https://docs.zizmor.sh/) y Dependabot semanal con 7 días de espera antes de proponer una versión nueva. Qué hace cada cosa y por qué, en [docs/seguridad.md](docs/seguridad.md).
+
 ## Estado
 
 Fase 1 de 4 terminada; fase 2 en curso (alertas, runbooks, evaluador de calidad, pruebas de carga, modelo local con Ollama y proveedor Claude con tope de gasto diario listos). Siguientes pasos en la [hoja de ruta](docs/hoja-de-ruta.md): modo guardián, Kubernetes, Terraform y la nube.
+
+## Licencia
+
+[MIT](LICENSE) © 2026 Jhon Neider Cuervo Quintero.
 
 ---
 

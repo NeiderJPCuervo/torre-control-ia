@@ -1,5 +1,7 @@
 # Imagen del agente. Python 3.12 por compatibilidad de las librerías de OpenTelemetry.
-FROM python:3.12-slim
+# Fijada por digest: la etiqueta 3.12-slim se mueve con cada parche, el digest no.
+# Dependabot propone el digest nuevo cada semana (ver docs/seguridad.md).
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
