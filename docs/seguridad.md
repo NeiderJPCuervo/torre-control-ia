@@ -1,6 +1,6 @@
 # Seguridad de la cadena de suministro
 
-Tu código puede estar impecable y aun así comprometerte por lo que traes de afuera: una librería de PyPI, una imagen de Docker Hub o una acción de GitHub. Esto es la **cadena de suministro** del software, y los ataques recientes más sonados entraron por ahí (por ejemplo, la acción `tj-actions/changed-files`, que en 2025 fue modificada para exponer en los logs los secretos de miles de repositorios que la usaban por etiqueta).
+Tu código puede estar impecable y aun así comprometerte por lo que traes de afuera: una librería de PyPI, una imagen de Docker Hub o una acción de GitHub. Esto es la **cadena de suministro** del software, y los ataques recientes más sonados entraron por ahí (por ejemplo, la acción `tj-actions/changed-files`, que en 2025 fue modificada para exponer en los logs los secretos de miles de repositorios que la usaban por etiqueta, y en marzo de 2026 el propio escáner Trivy: alguien movió 76 de las 77 etiquetas de `aquasecurity/trivy-action` a commits maliciosos que robaban los secretos del CI).
 
 Aquí está lo que hace la Torre para defenderse y por qué.
 
@@ -63,12 +63,21 @@ Para averiguar el digest de una etiqueta:
 docker buildx imagetools inspect python:3.12-slim --format '{{json .Manifest.Digest}}'
 ```
 
-## 6. Licencia
+## 6. Herramientas descargadas con checksum
+
+El CI baja binarios (k3d, kubeconform, Trivy, syft) en lugar de usar sus acciones, y verifica cada descarga contra el checksum publicado en la release:
+
+```bash
+echo "${TRIVY_SHA256}  trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" | sha256sum -c -
+```
+
+Si alguien reemplaza el archivo, el hash no coincide y el job se detiene antes de ejecutarlo. Menos acciones de terceros también es menos superficie de ataque: el workflow de release solo usa acciones de la organización `actions` de GitHub.
+
+## 7. Licencia
 
 El repositorio usa la licencia [MIT](../LICENSE). Sin un archivo de licencia, el código es "todos los derechos reservados" por defecto: nadie puede reutilizarlo legalmente aunque sea público. Con MIT cualquiera puede usarlo, modificarlo y redistribuirlo, siempre que conserve el aviso de copyright.
 
 ## Lo que viene
 
-- Imágenes por digest también en `compose.yaml` y en los manifiestos de Kubernetes.
-- CI de release: escaneo de vulnerabilidades con Trivy, SBOM (la "lista de ingredientes" de la imagen) con syft y publicación en GHCR.
+- Imágenes por digest también en `compose.yaml`.
 - Llave de API y límite de peticiones en `/chat`, para que nadie gaste tus créditos de Claude.
