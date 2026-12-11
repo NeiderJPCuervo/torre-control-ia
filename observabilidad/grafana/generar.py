@@ -451,6 +451,43 @@ def costos() -> dict:
         12,
         8,
     )
+    # Al final, para no mover los id de los paneles que enlazan las alertas.
+    lz.fila("Tope diario (solo con un proveedor de pago)")
+    hoy = f"max(agente_tope_gasto_hoy_usd{{{SERVICIO}}})"
+    limite = f"max(agente_tope_limite_usd{{{SERVICIO}}})"
+    lz.agregar(
+        stat(
+            "Gasto real de hoy",
+            hoy,
+            "currencyUSD",
+            "Gasto del día en el proveedor de pago (hora de Colombia). Se reinicia a medianoche.",
+            4,
+        ),
+        6,
+        4,
+    )
+    lz.agregar(
+        stat(
+            "Tope usado",
+            f"{hoy} / {limite}",
+            "percentunit",
+            "Gasto de hoy sobre TOPE_DIARIO_USD. Al llegar al 100 % el agente responde con el simulado.",
+            0,
+            umbrales((None, "green"), (0.8, "orange"), (1, "red")),
+        ),
+        6,
+        4,
+    )
+    lz.agregar(
+        serie(
+            "Gasto de hoy frente al tope",
+            [(hoy, "gasto de hoy"), (limite, "tope")],
+            "currencyUSD",
+            "Cuando la línea del gasto toca la del tope, se dispara la alerta y el agente cambia al simulado.",
+        ),
+        12,
+        8,
+    )
     return tablero(
         "torre-costos",
         "Torre de Control IA · Costos (FinOps)",

@@ -61,7 +61,7 @@ Los nombres con `gen_ai.*` siguen las convenciones semánticas de GenAI de OpenT
 
 ## Alertas
 
-Grafana evalúa cada minuto siete reglas sobre Prometheus: tasa de error, latencia p95, gasto mensual proyectado, telemetría ausente (el latido `agente_activo`) dos de burn rate del SLO de disponibilidad (rápido: 1 h y 5 min; lento: 6 h y 30 min) y la de calidad de respuestas (evaluador). Cuando una se cumple durante su `for`, la política de notificación la agrupa por regla y la envía al contact point `torre-alertas`. Ese contact point tiene el receptor local siempre y Telegram si lo activas. Las reglas, el contact point, la política y las plantillas están en `observabilidad/grafana/alertas/`, y cada alerta enlaza su runbook en `docs/runbooks/`.
+Grafana evalúa cada minuto ocho reglas sobre Prometheus: tasa de error, latencia p95, gasto mensual proyectado, tope de gasto diario superado, telemetría ausente (el latido `agente_activo`), dos de burn rate del SLO de disponibilidad (rápido: 1 h y 5 min; lento: 6 h y 30 min) y la de calidad de respuestas (evaluador). Cuando una se cumple durante su `for`, la política de notificación la agrupa por regla y la envía al contact point `torre-alertas`. Ese contact point tiene el receptor local siempre y Telegram si lo activas. Las reglas, el contact point, la política y las plantillas están en `observabilidad/grafana/alertas/`, y cada alerta enlaza su runbook en `docs/runbooks/`.
 
 ## Fases siguientes
 

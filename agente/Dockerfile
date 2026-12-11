@@ -16,7 +16,8 @@ COPY costos.toml .
 COPY app ./app
 
 # Usuario sin privilegios: si alguien compromete la app, no es root en el contenedor.
-RUN useradd --create-home --uid 10001 agente && mkdir -p datos && chown agente datos
+# gasto/ guarda el gasto del día (tope diario); en compose es un volumen y sobrevive a los reinicios.
+RUN useradd --create-home --uid 10001 agente && mkdir -p datos gasto && chown agente datos gasto
 USER agente
 
 EXPOSE 8000

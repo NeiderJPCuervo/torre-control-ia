@@ -7,6 +7,7 @@ Un runbook por alerta. Cada notificación trae el enlace al suyo (`runbook_url`)
 | Tasa de error alta | crítica | errores > 5 % de las solicitudes (ventana de 5 min), durante 5 min | [tasa-de-error.md](tasa-de-error.md) |
 | Latencia p95 alta | advertencia | p95 > 3 s (ventana de 5 min), durante 10 min | [latencia-p95.md](latencia-p95.md) |
 | Gasto mensual proyectado alto | advertencia | el ritmo de gasto de la última hora proyecta > 50 USD al mes, durante 10 min | [gasto-proyectado.md](gasto-proyectado.md) |
+| Tope de gasto diario superado | crítica | el gasto real del día llega a `TOPE_DIARIO_USD`; el agente ya pasó al simulado | [tope-diario.md](tope-diario.md) |
 | Agente sin telemetría | crítica | el agente no envía su latido en 1 min, durante 2 min | [telemetria-ausente.md](telemetria-ausente.md) |
 | Error budget quemándose rápido | crítica | burn rate > 14,4 en 1 h y en 5 min, durante 2 min | [burn-rate.md](burn-rate.md) |
 | Error budget quemándose lento | advertencia | burn rate > 6 en 6 h y en 30 min, durante 15 min | [burn-rate.md](burn-rate.md) |

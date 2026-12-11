@@ -24,6 +24,7 @@ from opentelemetry.trace import SpanKind, Status, StatusCode
 from .config import Config
 from .costos import TablaCostos
 from .fallas import FallaInyectada, Fallas
+from .guardian import Guardian
 from .herramientas import CATALOGO, ErrorHerramienta, Herramientas
 from .proveedores import ErrorProveedor, LlamadaHerramienta, Mensaje, Proveedor, RespuestaLLM
 from .seguridad import detectar_injection
@@ -83,28 +84,36 @@ class Agente:
         herramientas: Herramientas,
         costos: TablaCostos,
         fallas: Fallas,
+        guardian: Guardian | None = None,
     ) -> None:
         self.config = config
         self.proveedor = proveedor
         self.herramientas = herramientas
         self.costos = costos
         self.fallas = fallas
-        self._base = {
-            "gen_ai.provider.name": proveedor.nombre,
-            "gen_ai.request.model": proveedor.modelo,
-        }
+        # Elige el proveedor de cada solicitud (tope de gasto). Sin él, siempre el mismo.
+        self.guardian = guardian or Guardian(proveedor)
+
+    @staticmethod
+    def _etiquetas(proveedor: Proveedor) -> dict[str, str]:
+        return {"gen_ai.provider.name": proveedor.nombre, "gen_ai.request.model": proveedor.modelo}
 
     async def responder(self, mensaje: str, conversacion_id: str | None = None) -> Resultado:
         inst = instrumentos()
         conversacion_id = conversacion_id or uuid.uuid4().hex[:12]
         r = Resultado(respuesta="", conversacion_id=conversacion_id, resultado="error")
         inicio = time.perf_counter()
+        # Toda la solicitud usa el mismo proveedor, aunque el tope se supere a mitad.
+        proveedor = self.guardian.proveedor()
+        base = self._etiquetas(proveedor)
         atributos = {
             "gen_ai.operation.name": "invoke_agent",
             "gen_ai.agent.name": self.nombre,
             "gen_ai.conversation.id": conversacion_id,
-            **self._base,
+            **base,
         }
+        if proveedor is not self.guardian.principal:
+            atributos["agente.tope_superado"] = True
         with tracer().start_as_current_span(f"invoke_agent {self.nombre}", attributes=atributos) as span:
             r.trace_id = format(span.get_span_context().trace_id, "032x")
             regla = None
@@ -115,7 +124,7 @@ class Agente:
                     inst.injection.add(1, {"regla": regla})
                     r.respuesta, r.resultado = RESPUESTA_BLOQUEO, "bloqueada"
                 else:
-                    await self._bucle(mensaje, r)
+                    await self._bucle(mensaje, r, proveedor)
                     r.resultado = "ok"
             except ErrorProveedor as error:
                 causa = str(error)
@@ -134,11 +143,11 @@ class Agente:
                         "gen_ai.usage.output_tokens": r.tokens_salida,
                     }
                 )
-                etiquetas = {**self._base, "resultado": r.resultado}
+                etiquetas = {**base, "resultado": r.resultado}
                 inst.solicitudes.add(1, etiquetas)
                 inst.duracion_solicitud.record(r.latencia_s, etiquetas)
                 if r.pasos:
-                    inst.pasos.record(r.pasos, self._base)
+                    inst.pasos.record(r.pasos, base)
                 nivel = {"ok": logging.INFO, "bloqueada": logging.WARNING}.get(r.resultado, logging.ERROR)
                 log.log(
                     nivel,
@@ -180,10 +189,10 @@ class Agente:
             extra={"evento": "respuesta", "resultado": r.resultado, "conversacion_id": r.conversacion_id},
         )
 
-    async def _bucle(self, mensaje: str, r: Resultado) -> None:
+    async def _bucle(self, mensaje: str, r: Resultado, proveedor: Proveedor) -> None:
         mensajes = [Mensaje("usuario", mensaje)]
         for _ in range(self.config.max_pasos):
-            respuesta, costo = await self._llamar_modelo(mensajes)
+            respuesta, costo = await self._llamar_modelo(mensajes, proveedor)
             r.pasos += 1
             r.tokens_entrada += respuesta.tokens_entrada
             r.tokens_salida += respuesta.tokens_salida
@@ -209,16 +218,17 @@ class Agente:
             for c in respuesta.consumos
         )
 
-    async def _llamar_modelo(self, mensajes: list[Mensaje]) -> tuple[RespuestaLLM, float]:
+    async def _llamar_modelo(self, mensajes: list[Mensaje], proveedor: Proveedor) -> tuple[RespuestaLLM, float]:
         inst = instrumentos()
-        atributos = {"gen_ai.operation.name": "chat", **self._base}
+        base = self._etiquetas(proveedor)
+        atributos = {"gen_ai.operation.name": "chat", **base}
         with tracer().start_as_current_span(
-            f"chat {self.proveedor.modelo}", kind=SpanKind.CLIENT, attributes=atributos
+            f"chat {proveedor.modelo}", kind=SpanKind.CLIENT, attributes=atributos
         ) as span:
             inicio = time.perf_counter()
             try:
                 self.fallas.tal_vez_fallar_llm()
-                respuesta = await self.proveedor.generar(self.proveedor.sistema or SISTEMA, mensajes, CATALOGO)
+                respuesta = await proveedor.generar(proveedor.sistema or SISTEMA, mensajes, CATALOGO)
             except (FallaInyectada, ErrorProveedor) as error:
                 tipo = type(error).__name__
                 inst.duracion_llm.record(time.perf_counter() - inicio, {**atributos, "error.type": tipo})
@@ -229,10 +239,11 @@ class Agente:
 
             atributos["gen_ai.response.model"] = respuesta.modelo
             costo = self._costo(respuesta)
+            self.guardian.registrar(proveedor, costo)
             inst.duracion_llm.record(time.perf_counter() - inicio, atributos)
             inst.tokens.record(respuesta.tokens_entrada, {**atributos, "gen_ai.token.type": "input"})
             inst.tokens.record(respuesta.tokens_salida, {**atributos, "gen_ai.token.type": "output"})
-            inst.costo.add(costo, {**self._base, "gen_ai.response.model": respuesta.modelo})
+            inst.costo.add(costo, {**base, "gen_ai.response.model": respuesta.modelo})
             span.set_attributes(
                 {
                     "gen_ai.response.model": respuesta.modelo,

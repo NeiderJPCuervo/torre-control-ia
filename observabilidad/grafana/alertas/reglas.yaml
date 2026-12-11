@@ -139,6 +139,55 @@ groups:
             Proyección mensual: {{ printf "%.2f" $values.A.Value }} USD (presupuesto 50 USD).
           runbook_url: https://github.com/NeiderJPCuervo/torre-control-ia/blob/main/docs/runbooks/gasto-proyectado.md
 
+      # Freno de mano de FinOps: el gasto real del día pasó TOPE_DIARIO_USD y el agente ya
+      # responde con el simulado (agente/app/guardian.py). No es una proyección: ya pasó.
+      - uid: torre-tope-diario
+        title: Tope de gasto diario superado
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              range: false
+              # 1 si el agente responde con el respaldo. Sin proveedor de pago no hay serie: 0.
+              expr: >-
+                max(last_over_time(agente_tope_superado{service_name="agente-ferreteria"}[2m])) or vector(0)
+          - refId: B
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: B
+              instant: true
+              range: false
+              expr: >-
+                max(last_over_time(agente_tope_gasto_hoy_usd{service_name="agente-ferreteria"}[2m])) or vector(0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        # Sin espera: el dinero ya se gastó y el agente ya cambió de modelo.
+        for: 0s
+        labels:
+          severidad: critica
+          servicio: agente-ferreteria
+        annotations:
+          __dashboardUid__: torre-costos
+          # Grafana exige los dos: sin __panelId__ rechaza la regla y no arranca.
+          __panelId__: "12"
+          summary: Se superó el tope de gasto diario. El agente responde con el simulado hasta la medianoche.
+          description: >-
+            Gasto real de hoy: {{ printf "%.4f" $values.B.Value }} USD (más que TOPE_DIARIO_USD).
+          runbook_url: https://github.com/NeiderJPCuervo/torre-control-ia/blob/main/docs/runbooks/tope-diario.md
+
       # ¿Quién vigila al vigilado? Si el agente se cae, las reglas de arriba quedan en OK
       # por falta de datos. Esta mira el latido (agente.activo), que se exporta cada 10 s
       # aunque no haya tráfico.

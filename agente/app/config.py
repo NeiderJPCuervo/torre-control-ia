@@ -58,6 +58,11 @@ class Config:
     claude_esfuerzo: str = "low"
     claude_max_tokens: int = 4096
     claude_timeout_s: float = 60.0
+    # Tope de gasto diario en USD (hora de Colombia). Al superarlo, el agente responde con
+    # el simulado hasta la medianoche. 0 = sin tope. Solo cuenta el gasto real (no el simulado).
+    tope_diario_usd: float = 1.0
+    # Dónde se guarda el gasto del día, para que un reinicio no lo borre.
+    gasto_ruta: Path = RAIZ_AGENTE / "datos" / "gasto.db"
 
     @classmethod
     def desde_entorno(cls) -> Config:
@@ -79,4 +84,6 @@ class Config:
             claude_esfuerzo=os.getenv("CLAUDE_ESFUERZO", cls.claude_esfuerzo).strip().lower(),
             claude_max_tokens=_int("CLAUDE_MAX_TOKENS", cls.claude_max_tokens) or cls.claude_max_tokens,
             claude_timeout_s=_float("CLAUDE_TIMEOUT_S", cls.claude_timeout_s),
+            tope_diario_usd=_float("TOPE_DIARIO_USD", cls.tope_diario_usd),
+            gasto_ruta=Path(os.getenv("GASTO_RUTA", str(cls.gasto_ruta))),
         )
