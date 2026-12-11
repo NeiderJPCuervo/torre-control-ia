@@ -9,10 +9,12 @@ ayuda: ## Muestra esta ayuda
 venv: ## Crea el entorno virtual local con las dependencias de desarrollo
 	python3 -m venv $(VENV) && $(VENV)/bin/pip install -q -r agente/requirements-dev.txt
 
-pruebas: ## Lint, formato y pruebas (lo mismo que el CI)
+pruebas: ## Lint, formato, tipos y pruebas con cobertura (lo mismo que el CI)
 	$(VENV)/bin/ruff check . && $(VENV)/bin/ruff format --check .
-	cd agente && .venv/bin/python -m pytest -q
-	cd evaluador && $(CURDIR)/$(VENV)/bin/python -m pytest -q
+	cd agente && .venv/bin/mypy
+	cd evaluador && $(CURDIR)/$(VENV)/bin/mypy
+	cd agente && .venv/bin/python -m pytest -q --cov
+	cd evaluador && $(CURDIR)/$(VENV)/bin/python -m pytest -q --cov
 
 # Proveedor con el que se recrea el agente: el de la variable PROVEEDOR si la pasas,
 # si no el que el agente ya está usando, y si no está corriendo, el simulado. Así

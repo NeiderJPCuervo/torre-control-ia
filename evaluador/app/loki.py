@@ -24,7 +24,8 @@ SEGUNDO = 1_000_000_000
 
 def _abrir_json(url: str) -> dict[str, Any]:
     with urllib.request.urlopen(url, timeout=10) as respuesta:
-        return json.load(respuesta)
+        datos: dict[str, Any] = json.load(respuesta)
+        return datos
 
 
 def parsear(datos: dict[str, Any]) -> list[Registro]:

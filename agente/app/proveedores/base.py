@@ -74,12 +74,23 @@ class ErrorProveedor(Exception):
 
 
 class Proveedor(Protocol):
-    # Valor de gen_ai.provider.name según las convenciones de OpenTelemetry.
-    nombre: str
-    modelo: str
-    # Prompt del sistema propio del proveedor, o None para usar el del agente.
-    # Cada modelo responde distinto a las mismas instrucciones.
-    sistema: str | None
+    # Los atributos van como propiedades de solo lectura: así un proveedor puede declarar
+    # `sistema = None` o `sistema: str` y mypy lo acepta (un atributo mutable del protocolo
+    # exigiría exactamente `str | None`).
+
+    @property
+    def nombre(self) -> str:
+        """Valor de gen_ai.provider.name según las convenciones de OpenTelemetry."""
+
+    @property
+    def modelo(self) -> str: ...
+
+    @property
+    def sistema(self) -> str | None:
+        """Prompt del sistema propio del proveedor, o None para usar el del agente.
+
+        Cada modelo responde distinto a las mismas instrucciones.
+        """
 
     async def generar(
         self, sistema: str, mensajes: list[Mensaje], herramientas: list[dict[str, Any]]

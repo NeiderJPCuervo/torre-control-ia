@@ -7,6 +7,7 @@ proveedor simulado, Ollama o Claude.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
 from typing import Any
@@ -91,7 +92,7 @@ POLITICAS = {
 class Herramientas:
     def __init__(self, db_ruta: Path) -> None:
         self._db_ruta = db_ruta
-        self._funciones = {
+        self._funciones: dict[str, Callable[..., dict[str, Any]]] = {
             "buscar_producto": self.buscar_producto,
             "consultar_stock": self.consultar_stock,
             "consultar_politica": self.consultar_politica,

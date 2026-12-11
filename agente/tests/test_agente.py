@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import json
 import logging
+import time
 
 import pytest
 
@@ -114,3 +116,29 @@ async def test_falla_calidad_degrada_respuestas_con_herramientas(config):
         assert degradada.respuesta != correcta.respuesta
     # Sin herramientas no hay nada que degradar.
     assert (await agente.responder("Hola")).respuesta == (await sana.responder("Hola")).respuesta
+
+
+async def test_herramientas_lentas_no_bloquean_el_event_loop(agente, monkeypatch):
+    # Una herramienta que tarda 0,2 s (como una consulta pesada a la base). Si corriera en
+    # el event loop, 5 solicitudes a la vez tardarían 1 s o más: una detrás de otra.
+    original = agente.herramientas.ejecutar
+
+    def lenta(nombre, argumentos):
+        time.sleep(0.2)
+        return original(nombre, argumentos)
+
+    monkeypatch.setattr(agente.herramientas, "ejecutar", lenta)
+    inicio = time.perf_counter()
+    resultados = await asyncio.gather(*(agente.responder("¿Cuánto cuesta el tubo PVC?") for _ in range(5)))
+    assert all(r.resultado == "ok" for r in resultados)
+    assert time.perf_counter() - inicio < 0.6
+
+
+async def test_pedidos_simultaneos_no_venden_stock_que_no_hay(agente):
+    # Hay 75 bultos de cemento: de 30 pedidos de 3 a la vez solo caben 25.
+    resultados = await asyncio.gather(*(agente.responder("Quiero comprar 3 bultos de cemento") for _ in range(30)))
+    creados = [r for r in resultados if "creé el pedido" in r.respuesta]
+    rechazados = [r for r in resultados if "stock insuficiente" in r.respuesta]
+    assert len(creados) == 25
+    assert len(rechazados) == 5
+    assert agente.herramientas.consultar_stock("CON-001")["stock"] == 0
