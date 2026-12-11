@@ -47,6 +47,13 @@ curl -s -X POST http://127.0.0.1:8010/chat -H 'Content-Type: application/json' \
 
 La respuesta incluye las herramientas usadas, los tokens, el costo y el `trace_id`, que puedes buscar en Grafana → Explore → Tempo.
 
+El agente recuerda la conversación si le mandas el mismo `conversacion_id` (la respuesta trae uno si no lo envías):
+
+```bash
+curl -s -X POST http://127.0.0.1:8010/chat -H 'Content-Type: application/json' \
+  -d '{"mensaje": "¿Y cuánto cuesta?", "conversacion_id": "mi-chat"}'
+```
+
 Practica caos y mira cómo reaccionan los dashboards y las alertas:
 
 ```bash
@@ -172,10 +179,10 @@ make comparar    # 5 min de carga y luego una fila de esta tabla: p50, p95, erro
 
 ```bash
 make venv        # entorno virtual con dependencias de desarrollo
-make pruebas     # ruff + zizmor + mypy estricto + 180 pruebas con cobertura (lo mismo que el CI)
+make pruebas     # ruff + zizmor + mypy estricto + 192 pruebas con cobertura (lo mismo que el CI)
 make humo        # prueba de punta a punta con el stack arriba
 make k8s-validar # valida los manifiestos de Kubernetes con kubeconform
-make evals       # 22 preguntas doradas contra el agente (también con PROVEEDOR=ollama o claude)
+make evals       # 23 preguntas doradas contra el agente (también con PROVEEDOR=ollama o claude)
 make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.py
 ```
 
@@ -200,6 +207,8 @@ make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.
 | `EVALUADOR_INTERVALO` | `60` | Segundos entre ciclos del evaluador |
 | `LATENCIA_FACTOR` | `1` | Multiplica la latencia simulada |
 | `MAX_PASOS` | `5` | Máximo de llamadas al modelo por solicitud |
+| `HISTORIAL_MAX_MENSAJES` | `10` | Mensajes de la conversación que van al modelo (0 = sin memoria) |
+| `HISTORIAL_TTL_S`, `HISTORIAL_MAX_CONVERSACIONES` | `1800`, `1000` | Cuándo se olvida una conversación quieta y cuántas caben en RAM |
 | `AGENTE_PUERTO` | `8010` | Puerto del agente en tu equipo |
 | `RECEPTOR_PUERTO` | `8020` | Puerto del receptor de alertas en tu equipo |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | vacías | Alertas por Telegram (solo en `.env`) |

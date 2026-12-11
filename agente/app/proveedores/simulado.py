@@ -185,9 +185,20 @@ class ProveedorSimulado:
         self._falla_calidad = falla_calidad
 
     async def generar(self, sistema: str, mensajes: list[Mensaje], herramientas: list[dict[str, Any]]) -> RespuestaLLM:
-        pregunta = next(m.contenido for m in reversed(mensajes) if m.rol == "usuario")
+        preguntas = [m.contenido for m in mensajes if m.rol == "usuario"]
+        pregunta = preguntas[-1]
+        # Memoria: en "¿y cuánto cuesta?" el producto es el de una pregunta anterior.
+        # Solo cuentan las preguntas por productos: tras "¿cuál es el horario?" no hay producto.
+        anterior = next(
+            (
+                c
+                for p in reversed(preguntas[:-1])
+                if _intencion(p) in ("precio", "stock", "pedido") and (c := _consulta_producto(p))
+            ),
+            "",
+        )
         resultados = self._resultados(mensajes)
-        texto, llamadas = self._decidir(pregunta, resultados)
+        texto, llamadas = self._decidir(pregunta, resultados, anterior)
         # Solo respuestas finales que usaron herramientas con éxito; sin falla no toca el azar.
         degradable = not llamadas and resultados and not resultados[-1][2]
         if self._falla_calidad and degradable and self._azar.random() < self._falla_calidad:
@@ -231,7 +242,7 @@ class ProveedorSimulado:
         ]
 
     def _decidir(
-        self, pregunta: str, resultados: list[tuple[str, dict[str, Any], bool]]
+        self, pregunta: str, resultados: list[tuple[str, dict[str, Any], bool]], anterior: str = ""
     ) -> tuple[str, list[LlamadaHerramienta]]:
         intencion = _intencion(pregunta)
 
@@ -260,7 +271,7 @@ class ProveedorSimulado:
             politica = resultados[-1][1]
             return f"{politica['texto']} (fuente: políticas de la tienda, {politica['tema']})", []
 
-        consulta = _consulta_producto(pregunta)
+        consulta = _consulta_producto(pregunta) or anterior
         if not consulta:
             return "¿Qué producto buscas? Por ejemplo: tubo PVC, cemento o taladro.", []
         if not resultados:

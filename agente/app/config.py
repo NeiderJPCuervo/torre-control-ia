@@ -77,6 +77,11 @@ class Config:
     # solo escucha en 127.0.0.1. Enciéndelo en cualquier otro despliegue.
     llaves: tuple[str, ...] = ()
     limite_por_minuto: int = 0
+    # Memoria de conversación (ver memoria.py): mensajes que van al modelo (0 = sin memoria),
+    # segundos sin actividad antes de olvidar y máximo de conversaciones en RAM.
+    historial_max_mensajes: int = 10
+    historial_ttl_s: float = 1800.0
+    historial_max_conversaciones: int = 1000
 
     @classmethod
     def desde_entorno(cls) -> Config:
@@ -106,4 +111,8 @@ class Config:
             guardian_enfriamiento_s=_float("GUARDIAN_ENFRIAMIENTO_S", cls.guardian_enfriamiento_s),
             llaves=tuple(llave.strip() for llave in os.getenv("AGENTE_LLAVES", "").split(",") if llave.strip()),
             limite_por_minuto=_int("LIMITE_POR_MINUTO", 0) or 0,
+            historial_max_mensajes=_int("HISTORIAL_MAX_MENSAJES", cls.historial_max_mensajes) or 0,
+            historial_ttl_s=_float("HISTORIAL_TTL_S", cls.historial_ttl_s),
+            historial_max_conversaciones=_int("HISTORIAL_MAX_CONVERSACIONES", cls.historial_max_conversaciones)
+            or cls.historial_max_conversaciones,
         )

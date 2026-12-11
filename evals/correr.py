@@ -75,6 +75,8 @@ class Caso:
     cifras: list[int] = field(default_factory=list)
     contiene: list[str] = field(default_factory=list)
     no_contiene: list[str] = field(default_factory=list)
+    # Preguntas que se hacen antes, en la misma conversación (memoria).
+    antes: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -134,9 +136,13 @@ async def correr_caso(caso: Caso, config: Config, directorio: Path) -> Veredicto
         costos=TablaCostos.desde_archivo(config.costos_ruta),
         fallas=Fallas(0, 0, azar),
     )
+    conversacion_id = f"eval-{caso.id}"
     inicio = time.perf_counter()
     try:
-        r = await agente.responder(caso.pregunta, conversacion_id=f"eval-{caso.id}")
+        for previa in caso.antes:
+            await agente.responder(previa, conversacion_id=conversacion_id)
+        inicio = time.perf_counter()  # la latencia y el costo son solo los de la pregunta del caso
+        r = await agente.responder(caso.pregunta, conversacion_id=conversacion_id)
     except ErrorProveedor as error:
         return Veredicto(caso, [f"el modelo falló: {error}"], latencia_s=time.perf_counter() - inicio)
     return Veredicto(

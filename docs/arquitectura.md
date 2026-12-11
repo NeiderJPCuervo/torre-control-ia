@@ -29,12 +29,13 @@ flowchart LR
 
 1. `POST /chat` llega a FastAPI. La instrumentación automática abre el span `POST /chat`.
 2. El agente abre `invoke_agent asistente-ferreteria` y revisa el mensaje con las reglas de `seguridad.py`. Si es un intento de prompt injection, responde sin llamar al modelo y suma `agente.injection.detectado`.
-3. Bucle (máximo `MAX_PASOS`):
+3. Si la solicitud trae un `conversacion_id` conocido, el agente antepone los últimos turnos de esa conversación (`memoria.py`).
+4. Bucle (máximo `MAX_PASOS`):
    - `chat simulado` (span CLIENT): llamada al modelo. Registra tokens, duración y costo.
    - Si el modelo pide herramientas: `execute_tool <nombre>` por cada una. Los errores de negocio (sin stock) vuelven al modelo como resultado; las fallas técnicas marcan el span en rojo.
-4. Al terminar se registra la solicitud (`agente.solicitudes`, `agente.solicitud.duracion`) y un log con `trace_id`, tokens y costo.
-5. Si la captura de contenido está activa, el agente deja además un log `evento="respuesta"` con el mensaje, la respuesta y lo que devolvió cada herramienta.
-6. Cada minuto el evaluador lee esos eventos en Loki, les pasa tres revisiones (fuente, cifras fieles a las herramientas, sin datos internos) y publica `evaluador.respuestas`, `evaluador.revisiones` y `evaluador.bloqueos`. Cada respuesta reprobada deja un log enlazado a la traza original.
+5. Al terminar se registra la solicitud (`agente.solicitudes`, `agente.solicitud.duracion`) y un log con `trace_id`, tokens y costo.
+6. Si la captura de contenido está activa, el agente deja además un log `evento="respuesta"` con el mensaje, la respuesta y lo que devolvió cada herramienta.
+7. Cada minuto el evaluador lee esos eventos en Loki, les pasa tres revisiones (fuente, cifras fieles a las herramientas, sin datos internos) y publica `evaluador.respuestas`, `evaluador.revisiones` y `evaluador.bloqueos`. Cada respuesta reprobada deja un log enlazado a la traza original.
 
 ## Señales y nombres
 

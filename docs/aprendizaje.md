@@ -11,12 +11,15 @@ Esta guía es para ti, John. La idea es que puedas explicar cada decisión en un
 | `proveedores/` | Interfaz común (`base.py`) y el modelo simulado. Cambiar de modelo = cambiar `PROVEEDOR`. |
 | `herramientas.py` | Las 5 herramientas con su esquema JSON. `crear_pedido` es una transacción (`BEGIN IMMEDIATE`): o se hace todo o nada. |
 | `seguridad.py` | Reglas contra prompt injection, directa (lo que escribe el usuario) e indirecta (lo que devuelven las herramientas), con defensas contra trucos de evasión. Ver [owasp-llm.md](owasp-llm.md). |
+| `memoria.py` | Historial de cada `conversacion_id`: los últimos 10 mensajes van al modelo. Solo el texto de cada turno, con vencimiento y un máximo de conversaciones en RAM. |
 | `fallas.py` | Inyección de fallas para practicar caos. |
 | `costos.py` + `costos.toml` | Convierte tokens en dólares. |
 | `telemetria.py` | Configura OpenTelemetry y define las métricas. |
 
 **Pregunta:** *¿Qué es un agente y en qué se diferencia de un chatbot?*
 Un chatbot responde con lo que sabe. Un agente puede **actuar**: el modelo decide llamar herramientas (consultar la base, crear un pedido), mira el resultado y decide el siguiente paso. Eso lo hace más útil y también más riesgoso, por eso hay que observarlo.
+
+**Pregunta:** *¿Cuánto cuesta la memoria de un agente?* Los modelos no recuerdan nada entre llamadas: la "memoria" es reenviar los turnos anteriores en cada llamada. Cada turno guardado son tokens de entrada que se pagan otra vez en cada paso del bucle, y el atributo `agente.historial.mensajes` de la traza muestra cuántos fueron. Por eso hay un tope (`HISTORIAL_MAX_MENSAJES`), solo se guarda el texto y no los resultados de herramientas viejos, y los mensajes bloqueados por injection no se guardan: un ataque no entra al contexto de los turnos siguientes.
 
 ## 2. Los tres pilares de la observabilidad
 
@@ -170,7 +173,7 @@ Detalles que se aprendieron probando:
 
 Las alertas de la sección 10 responden "¿el agente **contesta**?". Ninguna responde "¿contesta **bien**?". Para Prometheus, una alucinación es una solicitud exitosa: HTTP 200, rápida y barata. Hace falta una señal de calidad.
 
-Esta es la evaluación **en línea**, sobre el tráfico real. La otra mitad, **fuera de línea**, son las [preguntas doradas](../evals/README.md): 22 preguntas con respuesta conocida que el CI corre en cada PR, con estas mismas revisiones.
+Esta es la evaluación **en línea**, sobre el tráfico real. La otra mitad, **fuera de línea**, son las [preguntas doradas](../evals/README.md): 23 preguntas con respuesta conocida que el CI corre en cada PR, con estas mismas revisiones.
 
 ### El patrón
 
