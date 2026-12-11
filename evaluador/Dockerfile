@@ -2,7 +2,7 @@
 # (agente/requirements.txt), que compose le pasa como contexto adicional "agente".
 # Fijada por digest: la etiqueta 3.12-slim se mueve con cada parche, el digest no.
 # Dependabot propone el digest nuevo cada semana (ver docs/seguridad.md).
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
