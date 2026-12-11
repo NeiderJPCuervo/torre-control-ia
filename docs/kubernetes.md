@@ -59,6 +59,8 @@ kubectl --context k3d-torre -n torre create secret generic agente-secretos \
 kubectl --context k3d-torre -n torre set env deployment/agente PROVEEDOR=claude
 ```
 
+Si el agente va a recibir tráfico de otros, ponle llave: con `AGENTE_LLAVE` en tu `.env`, `make k8s-arriba` crea el Secret `agente-acceso` y `/chat` la exige (ver [seguridad.md](seguridad.md), sección 7).
+
 Para volver al simulado: `kubectl --context k3d-torre -n torre set env deployment/agente PROVEEDOR=simulado`. Un Secret de Kubernetes solo está codificado en base64, no cifrado: en la nube (fase 4) la llave vendrá de un gestor de secretos.
 
 ## Comandos útiles

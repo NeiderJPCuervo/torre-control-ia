@@ -103,6 +103,12 @@ k8s-arriba: ## Crea el clúster k3d "torre" (si no existe), construye las imáge
 	docker compose build agente evaluador
 	k3d image import --cluster torre $(K8S_IMAGENES)
 	$(K8S) apply -k deploy/k8s/local
+	@# La llave de /chat como Secret (nunca en el repositorio), si definiste AGENTE_LLAVE.
+	@llave=$${AGENTE_LLAVE:-$$(grep -s '^AGENTE_LLAVE=' .env | cut -d= -f2-)}; \
+	if [ -n "$$llave" ]; then \
+	  $(K8S) -n torre create secret generic agente-acceso --from-literal=AGENTE_LLAVES="$$llave" \
+	    --dry-run=client -o yaml | $(K8S) apply -f - ; \
+	fi
 	@# Las imágenes "local" no cambian de nombre al reconstruirlas: reinicia para que se usen.
 	$(K8S) -n torre rollout restart deployment
 	$(K8S) -n torre rollout status deployment --timeout=180s
