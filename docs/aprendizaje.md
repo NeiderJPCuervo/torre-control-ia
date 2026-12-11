@@ -324,6 +324,75 @@ El modelo real también enseñó algo al evaluador: escribe los precios como `14
 - *¿Por qué tu agente usa un prompt distinto con Ollama?* Porque medí que el prompt del agente apagaba las herramientas en el modelo pequeño. El prompt es parte del modelo, no del agente.
 - *¿Un modelo local es más barato?* Por token, sí. Por respuesta correcta, depende de la calidad, y eso solo se sabe midiendo con un evaluador.
 
+## 14. Un modelo de pago con Claude (`agente/app/proveedores/claude.py`)
+
+`make claude` pone al agente a usar la API de Anthropic. Necesitas `ANTHROPIC_API_KEY` en `.env` (mira `.env.ejemplo`) y saldo en la cuenta. `make calma` vuelve al simulado. Decisión completa en el [ADR 0004](adr/0004-claude-api.md).
+
+### Las cuatro tarifas de un token
+
+En el simulado y en Ollama un token es un token. En la API de Claude hay cuatro precios (USD por millón de tokens, Claude Opus 5.5):
+
+| Tipo de token | Precio | De dónde sale |
+|---|---|---|
+| Entrada normal | 4,00 | `usage.input_tokens` |
+| Lectura de la caché | 0,20 (0,05x) | `usage.cache_read_input_tokens` |
+| Escritura en la caché (5 min) | 5,00 (1,25x) | `usage.cache_creation_input_tokens` |
+| Salida, con el razonamiento | 20,00 | `usage.output_tokens` |
+
+Ojo con la trampa: `input_tokens` **no** incluye los tokens de la caché. Si solo sumas `input_tokens` × precio de entrada, el costo te sale mal. Por eso el proveedor devuelve los cuatro números separados (`RespuestaLLM.consumos`) y `TablaCostos.costo_usd` cobra cada uno a su precio. En el span `chat` quedan como `gen_ai.usage.cache_read.input_tokens` y `gen_ai.usage.cache_creation.input_tokens`, y `gen_ai.usage.input_tokens` lleva el total.
+
+### La caché del prompt, con números
+
+En cada llamada se repiten el catálogo de herramientas y el prompt del sistema (~1.000 tokens). Un ejemplo con cifras redondas (las mismas de `test_bucle_completo_con_claude`), una pregunta con una herramienta, o sea dos llamadas al modelo:
+
+| | Sin caché | Con caché, 1.ª pregunta | Con caché, preguntas siguientes (< 5 min) |
+|---|---|---|---|
+| Costo estimado | ~0,012 USD | ~0,009 USD | ~0,004 USD |
+
+La primera pregunta paga la escritura (1,25x), pero la segunda llamada del mismo bucle ya lee de la caché. Las siguientes preguntas leen el prefijo fijo casi gratis. Es la palanca 2 de la sección 6, ahora medible. Son estimaciones: los números reales salen de tus trazas.
+
+### El razonamiento se cobra aunque no se vea
+
+Opus 5.5 piensa antes de responder y esos tokens van en `output_tokens`, al precio de salida. La API no devuelve el texto del razonamiento, pero sí cuánto fue: `claude.razonamiento_tokens` en el span. `CLAUDE_ESFUERZO` (por defecto `low`) controla cuánto piensa. Subirlo puede mejorar la calidad, pero cuesta y tarda más: es un experimento para medir con el evaluador, no para adivinar.
+
+Esos bloques de razonamiento tienen una firma y deben volver **sin cambios** en el siguiente paso del bucle. Por eso `Mensaje` tiene el campo `crudo`: guarda la respuesta original de Claude y el proveedor la reenvía tal cual.
+
+### Rechazos y reintento en otro modelo
+
+Los filtros de seguridad de Claude pueden declinar una solicitud (HTTP 200 con `stop_reason: "refusal"`). Con `fallbacks="default"`, la API la reintenta sola en el modelo que recomienda Anthropic para ese caso. Si hubo reintento, `usage.iterations` trae un registro por intento: el agente cobra cada uno a su precio y el span guarda `claude.fallback_modelo`. Si aun así se rechaza, el usuario recibe una respuesta fija y el span guarda `claude.rechazo_categoria`.
+
+### Errores
+
+| Lo que pasa | Lo que ves |
+|---|---|
+| Falta la llave | 503 y en el log: "Falta la credencial de Anthropic" |
+| Llave inválida (401) | "Anthropic rechazó la credencial" |
+| Modelo mal escrito (404) | "Anthropic no encuentra el modelo" |
+| Sin saldo (400) | El mensaje de la API, por ejemplo "credit balance is too low" |
+| 429, 5xx, 529 o corte de red | El SDK reintenta 2 veces; si sigue, 503 y la alerta de tasa de error |
+
+### Trazas: tu span y el del SDK
+
+El SDK de Anthropic emite su propio span por llamada (convenciones `gen_ai.*`) con el proveedor de OpenTelemetry que ya registra el agente. En Tempo queda dentro del span `chat` del agente. Las métricas de tokens y costo salen solo del agente: si sumaras tokens desde los spans, contarías dos veces.
+
+### Lo que falta medir (tarea para ti)
+
+Con `make claude` y unos minutos de `make trafico` (calcula antes cuánto vas a gastar), anota:
+
+| Medida | Valor |
+|---|---|
+| Tokens de entrada y salida por llamada | pendiente |
+| Porcentaje de entrada leída de la caché | pendiente |
+| Costo por respuesta | pendiente |
+| Latencia p95 frente al SLO de 3 s | pendiente |
+| Respuestas aprobadas por el evaluador | pendiente |
+
+### Preguntas de entrevista
+
+- *¿Cómo calculas el costo de una llamada a un LLM?* Con los tokens que devuelve la API, separados por tarifa: entrada, lectura de caché, escritura en caché y salida. Sumar solo entrada y salida da un número equivocado.
+- *¿Cuándo conviene la caché del prompt?* Cuando un prefijo grande se repite antes de que expire (5 min). Escribir cuesta 1,25x; leer, 0,05x en Opus 5.5. Con dos usos ya se recupera.
+- *¿Por qué no guardas la llave en el código?* Porque el repositorio es público y el historial de git no olvida. La llave vive en `.env` (fuera de git) o en el gestor de secretos del entorno.
+
 ## Dependencias
 
 Las versiones exactas están en `agente/requirements.txt`, resueltas con Python 3.12 dentro de Docker. Para actualizarlas:

@@ -29,12 +29,32 @@ class Mensaje:
     # Solo en mensajes de resultado de herramienta.
     id_llamada: str | None = None
     es_error: bool = False
+    # Respuesta original del proveedor, para reenviarla tal cual en el siguiente paso.
+    # Claude la necesita: sus bloques de razonamiento deben volver sin cambios.
+    crudo: Any = None
+
+
+@dataclass
+class Consumo:
+    """Tokens que factura una pasada del modelo, separados por tarifa.
+
+    `entrada` son los tokens de entrada que no salieron de la caché del proveedor.
+    Los que se leyeron de la caché (`cache_lectura`) y los que se escribieron en ella
+    (`cache_escritura`) se cobran a otra tarifa (ver costos.toml).
+    """
+
+    modelo: str
+    entrada: int
+    salida: int
+    cache_lectura: int = 0
+    cache_escritura: int = 0
 
 
 @dataclass
 class RespuestaLLM:
     texto: str
     llamadas: list[LlamadaHerramienta]
+    # Entrada total, con la caché incluida (como pide gen_ai.usage.input_tokens).
     tokens_entrada: int
     tokens_salida: int
     modelo: str
@@ -42,6 +62,11 @@ class RespuestaLLM:
     motivo_fin: str
     # Datos propios del proveedor que van al span "chat" (p. ej. tokens/s de Ollama).
     atributos: dict[str, Any] = field(default_factory=dict)
+    # Detalle de lo que se factura, si el proveedor lo da (Claude: caché y fallback).
+    # Vacío = una sola pasada de `modelo` con tokens_entrada y tokens_salida sin caché.
+    consumos: list[Consumo] = field(default_factory=list)
+    # Ver Mensaje.crudo.
+    crudo: Any = None
 
 
 class ErrorProveedor(Exception):

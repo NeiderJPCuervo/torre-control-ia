@@ -108,6 +108,7 @@ class Agente:
         with tracer().start_as_current_span(f"invoke_agent {self.nombre}", attributes=atributos) as span:
             r.trace_id = format(span.get_span_context().trace_id, "032x")
             regla = None
+            causa = ""  # por qué falló el modelo, para leerlo en el log sin abrir la traza
             try:
                 if regla := detectar_injection(mensaje):
                     span.add_event("prompt_injection_detectado", {"regla": regla})
@@ -117,6 +118,7 @@ class Agente:
                     await self._bucle(mensaje, r)
                     r.resultado = "ok"
             except ErrorProveedor as error:
+                causa = str(error)
                 span.record_exception(error)
                 span.set_status(Status(StatusCode.ERROR, str(error)))
                 span.set_attribute("error.type", type(error).__name__)
@@ -140,11 +142,12 @@ class Agente:
                 nivel = {"ok": logging.INFO, "bloqueada": logging.WARNING}.get(r.resultado, logging.ERROR)
                 log.log(
                     nivel,
-                    "chat %s en %.2f s, %d pasos, %.5f USD",
+                    "chat %s en %.2f s, %d pasos, %.5f USD%s",
                     r.resultado,
                     r.latencia_s,
                     r.pasos,
                     r.costo_usd,
+                    f": {causa}" if causa else "",
                     extra={
                         "conversacion_id": conversacion_id,
                         "resultado": r.resultado,
@@ -180,15 +183,15 @@ class Agente:
     async def _bucle(self, mensaje: str, r: Resultado) -> None:
         mensajes = [Mensaje("usuario", mensaje)]
         for _ in range(self.config.max_pasos):
-            respuesta = await self._llamar_modelo(mensajes)
+            respuesta, costo = await self._llamar_modelo(mensajes)
             r.pasos += 1
             r.tokens_entrada += respuesta.tokens_entrada
             r.tokens_salida += respuesta.tokens_salida
-            r.costo_usd += self.costos.costo_usd(respuesta.modelo, respuesta.tokens_entrada, respuesta.tokens_salida)
+            r.costo_usd += costo
             if not respuesta.llamadas:
                 r.respuesta = respuesta.texto
                 return
-            mensajes.append(Mensaje("asistente", respuesta.texto, llamadas=respuesta.llamadas))
+            mensajes.append(Mensaje("asistente", respuesta.texto, llamadas=respuesta.llamadas, crudo=respuesta.crudo))
             for llamada in respuesta.llamadas:
                 resultado = self._ejecutar_herramienta(llamada)
                 mensajes.append(resultado)
@@ -197,7 +200,16 @@ class Agente:
                 r.detalle_herramientas.append({**detalle, "error": resultado.es_error})
         r.respuesta = RESPUESTA_SIN_PASOS
 
-    async def _llamar_modelo(self, mensajes: list[Mensaje]) -> RespuestaLLM:
+    def _costo(self, respuesta: RespuestaLLM) -> float:
+        """USD de una llamada. Con el detalle del proveedor, cada tarifa se cobra aparte."""
+        if not respuesta.consumos:
+            return self.costos.costo_usd(respuesta.modelo, respuesta.tokens_entrada, respuesta.tokens_salida)
+        return sum(
+            self.costos.costo_usd(c.modelo, c.entrada, c.salida, c.cache_lectura, c.cache_escritura)
+            for c in respuesta.consumos
+        )
+
+    async def _llamar_modelo(self, mensajes: list[Mensaje]) -> tuple[RespuestaLLM, float]:
         inst = instrumentos()
         atributos = {"gen_ai.operation.name": "chat", **self._base}
         with tracer().start_as_current_span(
@@ -216,7 +228,7 @@ class Agente:
                 raise ErrorProveedor(str(error)) from error
 
             atributos["gen_ai.response.model"] = respuesta.modelo
-            costo = self.costos.costo_usd(respuesta.modelo, respuesta.tokens_entrada, respuesta.tokens_salida)
+            costo = self._costo(respuesta)
             inst.duracion_llm.record(time.perf_counter() - inicio, atributos)
             inst.tokens.record(respuesta.tokens_entrada, {**atributos, "gen_ai.token.type": "input"})
             inst.tokens.record(respuesta.tokens_salida, {**atributos, "gen_ai.token.type": "output"})
@@ -231,7 +243,7 @@ class Agente:
                     **respuesta.atributos,
                 }
             )
-            return respuesta
+            return respuesta, costo
 
     def _ejecutar_herramienta(self, llamada: LlamadaHerramienta) -> Mensaje:
         inst = instrumentos()

@@ -8,3 +8,5 @@ opentelemetry-exporter-prometheus
 opentelemetry-instrumentation-fastapi
 opentelemetry-instrumentation-logging
 prometheus-client
+# SDK oficial de Anthropic (proveedor "claude").
+anthropic

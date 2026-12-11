@@ -1,19 +1,37 @@
-# Precios en USD por millón de tokens (entrada / salida).
+# Precios en USD por millón de tokens.
 # Fuente: tabla de precios de la API de Anthropic, noviembre de 2026.
 # Revísalos antes de usar el proveedor "claude": los precios cambian.
+#
+# entrada / salida: tokens normales. La salida incluye el razonamiento del modelo.
+# cache_lectura / cache_escritura: tokens leídos de la caché del prompt o escritos en
+# ella (TTL de 5 minutos). Si faltan, se usan 0,1x y 1,25x la entrada (app/costos.py).
 
 [modelos."claude-opus-5-5"]
 entrada = 4.00
 salida = 20.00
+cache_lectura = 0.20 # 0,05x: más barata que la regla general
+cache_escritura = 5.00
 
 [modelos."claude-sonnet-5-5"]
 entrada = 2.00
 salida = 10.00
+cache_lectura = 0.10
+cache_escritura = 2.50
 
 [modelos."claude-haiku-5-5"]
 # Precio para prompts de hasta 100.000 tokens.
 entrada = 0.10
 salida = 0.50
+
+# Modelos a los que la API puede pasar una solicitud que Claude Opus 5.5 rechazó por
+# seguridad (fallbacks="default"). Se cobran a su propio precio.
+[modelos."claude-opus-5"]
+entrada = 5.00
+salida = 25.00
+
+[modelos."claude-opus-4-8"]
+entrada = 5.00
+salida = 25.00
 
 # El proveedor simulado usa el precio de claude-opus-5-5 como referencia,
 # para practicar FinOps con cifras realistas sin gastar dinero.
