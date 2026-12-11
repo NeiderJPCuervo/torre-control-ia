@@ -93,7 +93,7 @@ class Agente:
         self.herramientas = herramientas
         self.costos = costos
         self.fallas = fallas
-        # Elige el proveedor de cada solicitud (tope de gasto). Sin él, siempre el mismo.
+        # Elige el proveedor de cada solicitud (presupuesto y SLO). Sin él, siempre el mismo.
         self.guardian = guardian or Guardian(proveedor)
 
     @staticmethod
@@ -105,8 +105,9 @@ class Agente:
         conversacion_id = conversacion_id or uuid.uuid4().hex[:12]
         r = Resultado(respuesta="", conversacion_id=conversacion_id, resultado="error")
         inicio = time.perf_counter()
-        # Toda la solicitud usa el mismo proveedor, aunque el tope se supere a mitad.
-        proveedor = self.guardian.proveedor()
+        # Toda la solicitud usa el mismo proveedor, aunque el guardián cambie de escalón a mitad.
+        escalon = self.guardian.nivel()
+        proveedor = self.guardian.escalones[escalon].proveedor
         base = self._etiquetas(proveedor)
         atributos: dict[str, AttributeValue] = {
             "gen_ai.operation.name": "invoke_agent",
@@ -114,7 +115,9 @@ class Agente:
             "gen_ai.conversation.id": conversacion_id,
             **base,
         }
-        if proveedor is not self.guardian.principal:
+        if escalon:
+            atributos["agente.guardian.nivel"] = escalon
+        if self.guardian.superado():
             atributos["agente.tope_superado"] = True
         with tracer().start_as_current_span(f"invoke_agent {self.nombre}", attributes=atributos) as span:
             r.trace_id = format(span.get_span_context().trace_id, "032x")
@@ -150,6 +153,8 @@ class Agente:
                 inst.duracion_solicitud.record(r.latencia_s, etiquetas)
                 if r.pasos:
                     inst.pasos.record(r.pasos, base)
+                if r.resultado != "bloqueada":  # un bloqueo no dice nada de la salud del modelo
+                    self.guardian.resultado(proveedor, r.resultado == "ok", r.latencia_s)
                 nivel = {"ok": logging.INFO, "bloqueada": logging.WARNING}.get(r.resultado, logging.ERROR)
                 log.log(
                     nivel,

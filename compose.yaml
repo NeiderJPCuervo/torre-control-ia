@@ -23,9 +23,14 @@ services:
       CLAUDE_ESFUERZO: ${CLAUDE_ESFUERZO:-low}
       CLAUDE_MAX_TOKENS: ${CLAUDE_MAX_TOKENS:-4096}
       CLAUDE_TIMEOUT_S: ${CLAUDE_TIMEOUT_S:-60}
-      # Freno de mano: al pasar este gasto real en el día, el agente responde con el simulado.
+      # Freno de mano: al 80 % de este gasto real en el día baja a Haiku; al 100 %, al simulado.
       TOPE_DIARIO_USD: ${TOPE_DIARIO_USD:-1}
       GASTO_RUTA: /app/gasto/gasto.db
+      # Modo guardián: escalera de modelos y cuándo bajar por SLO (ver docs/runbooks/guardian-degradado.md).
+      GUARDIAN_CADENA: ${GUARDIAN_CADENA:-}
+      GUARDIAN_MAX_ERRORES: ${GUARDIAN_MAX_ERRORES:-0.25}
+      GUARDIAN_LATENCIA_S: ${GUARDIAN_LATENCIA_S:-3}
+      GUARDIAN_ENFRIAMIENTO_S: ${GUARDIAN_ENFRIAMIENTO_S:-300}
       FALLA_HERRAMIENTA: ${FALLA_HERRAMIENTA:-0}
       FALLA_LLM: ${FALLA_LLM:-0}
       FALLA_CALIDAD: ${FALLA_CALIDAD:-0}

@@ -488,6 +488,30 @@ def costos() -> dict:
         12,
         8,
     )
+    lz.fila("Modo guardián (solo con un proveedor de pago)")
+    nivel = f"agente_guardian_nivel{{{SERVICIO}}}"
+    modelo_actual = stat(
+        "Modelo que responde",
+        f"max by (gen_ai_request_model) ({nivel})",
+        "none",
+        "Escalón de la escalera que atiende ahora (0 = el modelo principal). El nombre es el modelo.",
+        0,
+        umbrales((None, "green"), (1, "orange"), (2, "red")),
+    )
+    modelo_actual["targets"][0]["legendFormat"] = "{{gen_ai_request_model}}"
+    modelo_actual["options"]["textMode"] = "value_and_name"
+    lz.agregar(modelo_actual, 6, 8)
+    lz.agregar(
+        serie(
+            "Escalón del guardián",
+            [(f"max by (gen_ai_request_model) ({nivel})", "{{gen_ai_request_model}}")],
+            "none",
+            "Cada bajada es un cambio de modelo por presupuesto o por SLO; el motivo está en Loki "
+            '({service_name="agente-ferreteria"} | evento="guardian_cambio").',
+        ),
+        18,
+        8,
+    )
     return tablero(
         "torre-costos",
         "Torre de Control IA · Costos (FinOps)",

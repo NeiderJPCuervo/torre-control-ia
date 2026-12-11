@@ -63,6 +63,16 @@ class Config:
     tope_diario_usd: float = 1.0
     # Dónde se guarda el gasto del día, para que un reinicio no lo borre.
     gasto_ruta: Path = RAIZ_AGENTE / "datos" / "gasto.db"
+    # Guardián: escalera de modelos, del mejor al más barato, separados por comas. Vacío =
+    # la de por defecto (con Claude: CLAUDE_MODELO, claude-haiku-5-5 y simulado).
+    # Ejemplo con Ollama: claude:claude-opus-5-5,claude:claude-haiku-5-5,ollama,simulado
+    guardian_cadena: str = ""
+    # Baja un escalón si en las últimas 20 solicitudes fallan más de este porcentaje...
+    guardian_max_errores: float = 0.25
+    # ...o si su p95 de latencia pasa este objetivo en segundos (0 = no mira la latencia).
+    guardian_latencia_s: float = 3.0
+    # Segundos en el escalón de abajo antes de volver a probar el de arriba.
+    guardian_enfriamiento_s: float = 300.0
 
     @classmethod
     def desde_entorno(cls) -> Config:
@@ -86,4 +96,8 @@ class Config:
             claude_timeout_s=_float("CLAUDE_TIMEOUT_S", cls.claude_timeout_s),
             tope_diario_usd=_float("TOPE_DIARIO_USD", cls.tope_diario_usd),
             gasto_ruta=Path(os.getenv("GASTO_RUTA", str(cls.gasto_ruta))),
+            guardian_cadena=os.getenv("GUARDIAN_CADENA", cls.guardian_cadena).strip(),
+            guardian_max_errores=_float("GUARDIAN_MAX_ERRORES", cls.guardian_max_errores),
+            guardian_latencia_s=_float("GUARDIAN_LATENCIA_S", cls.guardian_latencia_s),
+            guardian_enfriamiento_s=_float("GUARDIAN_ENFRIAMIENTO_S", cls.guardian_enfriamiento_s),
         )
