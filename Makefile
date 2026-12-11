@@ -39,6 +39,13 @@ ataque: ## Carga con 50 % de intentos de prompt injection durante 3 min
 locust: ## Interfaz web de Locust en http://127.0.0.1:8089 (Ctrl+C para salir)
 	docker compose --profile locust up --no-deps locust
 
+comparar: ## Mide el modelo en uso: 5 min de carga y luego latencia, errores, costo, tokens y calidad
+	@# Guarda la hora de inicio para medir solo esta corrida y no la carga de antes.
+	@desde=$$(date +%s); \
+	SEGUNDOS=$${SEGUNDOS:-300} $(MAKE) --no-print-directory trafico && \
+	echo "Esperando 90 s a que el evaluador puntúe las últimas respuestas..." && sleep 90 && \
+	python3 scripts/comparar_modelos.py --desde $$desde
+
 humo: ## Prueba de humo de punta a punta con el stack arriba
 	bash scripts/prueba_humo.sh
 
@@ -88,4 +95,4 @@ abajo: ## Apaga todo (los datos de observabilidad se conservan)
 limpiar: ## Apaga todo y borra los datos de observabilidad
 	docker compose down -v
 
-.PHONY: ayuda venv pruebas dashboards arriba trafico pico ataque locust ollama ollama-apagar claude humo caos lento calma alertas alerta-prueba telegram-chat abajo limpiar
+.PHONY: ayuda venv pruebas dashboards arriba trafico pico ataque locust comparar ollama ollama-apagar claude humo caos lento calma alertas alerta-prueba telegram-chat abajo limpiar
