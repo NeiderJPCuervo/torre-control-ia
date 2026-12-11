@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
@@ -93,7 +94,7 @@ class RespuestaChat(BaseModel):
 async def salud(request: Request) -> dict[str, object]:
     config: Config = request.app.state.config
     guardian: Guardian = request.app.state.agente.guardian
-    salud_ = {"estado": "ok", "version": __version__, "proveedor": config.proveedor}
+    salud_: dict[str, object] = {"estado": "ok", "version": __version__, "proveedor": config.proveedor}
     if guardian.activo:
         salud_["tope"] = {
             "gasto_hoy_usd": round(guardian.gastado_hoy(), 6),
@@ -105,7 +106,7 @@ async def salud(request: Request) -> dict[str, object]:
 
 
 @app.post("/chat", response_model=RespuestaChat)
-async def chat(peticion: PeticionChat, request: Request) -> dict:
+async def chat(peticion: PeticionChat, request: Request) -> dict[str, Any]:
     agente: Agente = request.app.state.agente
     try:
         resultado = await agente.responder(peticion.mensaje, peticion.conversacion_id)

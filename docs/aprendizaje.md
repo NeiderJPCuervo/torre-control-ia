@@ -66,10 +66,22 @@ El costo de un LLM depende de los tokens. Un detalle clave que muestra el dashbo
 
 ## 8. CI (`.github/workflows/ci.yml`)
 
-1. **Calidad:** ruff (lint y formato), comprobación de que los dashboards JSON coinciden con `generar.py`, y las pruebas con pytest.
+1. **Calidad:** ruff (lint y formato), comprobación de que los dashboards JSON coinciden con `generar.py`, tipos con mypy en modo estricto y las pruebas con pytest y cobertura de líneas y ramas.
 2. **Humo:** levanta todo con Docker Compose y corre `scripts/prueba_humo.sh`. Verifica que la telemetría **de verdad** llega a Prometheus, Tempo y Grafana, que las reglas de alerta cargan y se evalúan sin error, y que una notificación de prueba llega al receptor local.
 
 **Pregunta:** *¿Qué prueba la prueba de humo que no prueban las unitarias?* Que las piezas funcionan juntas: red entre contenedores, puertos, versiones, exportadores y provisioning de Grafana.
+
+**Tipos con mypy (`strict = true`).** Python no revisa tipos al correr, mypy sí, antes. Lo que encontró al activarlo:
+
+- El protocolo `Proveedor` declaraba `sistema: str | None` como atributo. Un atributo de protocolo se puede *escribir*, así que mypy exige exactamente ese tipo, y el simulado (`sistema = None`) u Ollama (`sistema: str`) no cumplían. Se cambió por propiedades de solo lectura, que sí aceptan un tipo más específico.
+- `dict` sin parámetros y funciones que devolvían `Any` sin decirlo (lo que sale de `json.load` o de SQLite).
+- En `claude.py` queda un `# type: ignore[call-overload]` justificado: los parámetros van como dicts simples y no como los `TypedDict` del SDK. El SDK los valida al enviar y las pruebas cubren la forma de la petición.
+
+**Cobertura (`pytest --cov`).** Mide qué líneas y ramas tocan las pruebas. El CI falla si baja del mínimo (`fail_under = 90` en cada `pyproject.toml`; el evaluador marca con `# pragma: no cover` solo el arranque y el bucle infinito, que cubre la prueba de humo) y publica la tabla en el resumen del job. Un 100 % no garantiza nada; un número que baja sí avisa que entró código sin probar.
+
+**SQLite sin bloquear el event loop.** FastAPI atiende todas las solicitudes en un solo hilo con `async`. Las herramientas usan `sqlite3`, que es bloqueante: mientras una consulta corre, nadie más avanza. Ahora el agente las llama con `asyncio.to_thread`, en un hilo aparte. `to_thread` copia el contexto, así que la traza no se rompe. Dos pruebas lo demuestran: 5 solicitudes con una herramienta de 0,2 s terminan en menos de 0,6 s (en serie serían más de 1 s), y 30 pedidos simultáneos de cemento venden exactamente las 75 unidades que hay, ni una más, gracias a `BEGIN IMMEDIATE`.
+
+**Pregunta:** *¿Por qué no basta con `async def` para que el código sea concurrente?* Porque `async` solo cede el turno en un `await`. Una llamada bloqueante (SQLite, `time.sleep`, `requests`) dentro de una función `async` congela todo el servidor hasta que termina.
 
 ## 9. Pruebas que encontraron bugs reales
 

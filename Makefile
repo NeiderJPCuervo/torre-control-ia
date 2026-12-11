@@ -9,11 +9,13 @@ ayuda: ## Muestra esta ayuda
 venv: ## Crea el entorno virtual local con las dependencias de desarrollo
 	python3 -m venv $(VENV) && $(VENV)/bin/pip install -q -r agente/requirements-dev.txt
 
-pruebas: ## Lint, formato, auditoría del CI y pruebas (lo mismo que el CI)
+pruebas: ## Lint, formato, auditoría del CI, tipos y pruebas con cobertura (lo mismo que el CI)
 	$(VENV)/bin/ruff check . && $(VENV)/bin/ruff format --check .
 	$(VENV)/bin/zizmor --offline --quiet .github/
-	cd agente && .venv/bin/python -m pytest -q
-	cd evaluador && $(CURDIR)/$(VENV)/bin/python -m pytest -q
+	cd agente && .venv/bin/mypy
+	cd evaluador && $(CURDIR)/$(VENV)/bin/mypy
+	cd agente && .venv/bin/python -m pytest -q --cov
+	cd evaluador && $(CURDIR)/$(VENV)/bin/python -m pytest -q --cov
 
 # Proveedor con el que se recrea el agente: el de la variable PROVEEDOR si la pasas,
 # si no el que el agente ya está usando, y si no está corriendo, el simulado. Así
@@ -39,6 +41,13 @@ ataque: ## Carga con 50 % de intentos de prompt injection durante 3 min
 
 locust: ## Interfaz web de Locust en http://127.0.0.1:8089 (Ctrl+C para salir)
 	docker compose --profile locust up --no-deps locust
+
+comparar: ## Mide el modelo en uso: 5 min de carga y luego latencia, errores, costo, tokens y calidad
+	@# Guarda la hora de inicio para medir solo esta corrida y no la carga de antes.
+	@desde=$$(date +%s); \
+	SEGUNDOS=$${SEGUNDOS:-300} $(MAKE) --no-print-directory trafico && \
+	echo "Esperando 90 s a que el evaluador puntúe las últimas respuestas..." && sleep 90 && \
+	python3 scripts/comparar_modelos.py --desde $$desde
 
 humo: ## Prueba de humo de punta a punta con el stack arriba
 	bash scripts/prueba_humo.sh
@@ -89,4 +98,4 @@ abajo: ## Apaga todo (los datos de observabilidad se conservan)
 limpiar: ## Apaga todo y borra los datos de observabilidad
 	docker compose down -v
 
-.PHONY: ayuda venv pruebas dashboards arriba trafico pico ataque locust ollama ollama-apagar claude humo caos lento calma alertas alerta-prueba telegram-chat abajo limpiar
+.PHONY: ayuda venv pruebas dashboards arriba trafico pico ataque locust comparar ollama ollama-apagar claude humo caos lento calma alertas alerta-prueba telegram-chat abajo limpiar

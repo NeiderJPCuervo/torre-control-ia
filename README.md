@@ -4,7 +4,23 @@ Plataforma para **observar y operar agentes de IA en producción**: trazas de ca
 
 El agente de ejemplo es el asistente de una ferretería de Medellín: consulta precios y stock, crea pedidos y responde por políticas de la tienda usando herramientas sobre SQLite.
 
+<p align="center">
+  <img src="docs/img/game-day.gif" width="900" alt="Simulacro de caos en el dashboard de Grafana: tras make caos la tasa de error sube, la alerta pasa de normal a pending y a firing, llega la notificación con el runbook, la traza muestra la herramienta que falló y, tras make calma, el agente se recupera">
+  <br>
+  <sub><b>Un game day real, acelerado.</b> <code>make caos</code> → la alerta crítica se dispara a los 6 min → la notificación trae el runbook → la traza muestra qué falló → <code>make calma</code> → recuperación. <a href="#simulacro-de-caos-game-day">Cómo repetirlo</a>.</sub>
+</p>
+
 > **Por qué:** en 2026 monitorear sistemas de IA es el uso principal de los equipos SRE, y en Colombia solo 1 de cada 5 proyectos de IA llega a producción. El cuello de botella no es el modelo: es operarlo.
+
+## En imágenes
+
+| Visión general: señales doradas, SLO y calidad | Una conversación en Tempo: cada paso del agente |
+|---|---|
+| [![Dashboard de visión general](docs/img/vision-general.png)](docs/img/vision-general.png) | [![Traza de una conversación con una herramienta en rojo](docs/img/traza.png)](docs/img/traza.png) |
+| **Costos (FinOps): dólares, tokens y proyección del mes** | **Alertas como código, cada una con su runbook** |
+| [![Dashboard de costos](docs/img/costos.png)](docs/img/costos.png) | [![Reglas de alerta en Grafana](docs/img/alertas.png)](docs/img/alertas.png) |
+
+Las capturas son del stack corriendo en local con el proveedor simulado, justo después del simulacro del GIF.
 
 ## Arranque rápido
 
@@ -79,14 +95,47 @@ Por defecto las notificaciones llegan a un receptor local (`docker compose logs 
 4. En `.env`, quita el `#` de la línea `COMPOSE_FILE=...` y reinicia con `make arriba`.
 5. Corre `make alerta-prueba`. Te debe llegar un mensaje. Si sale `401 Unauthorized`, el token está mal copiado; si sale `chat not found`, revisa el chat_id.
 
+## Simulacro de caos (game day)
+
+El GIF del inicio es una corrida real del 11 de diciembre de 2026, con 3 usuarios de Locust y el proveedor simulado:
+
+| Minuto | Qué pasó |
+|---|---|
+| 0:00 | `make caos`: 30 % de fallas en herramientas y 5 % en el modelo |
+| 1:00 | "Tasa de error alta" pasa a *Pending*: la condición se cumple, pero aún no se ha sostenido 5 min |
+| 6:00 | Pasa a *Firing* (error del 8,6 %) y llega la notificación con el enlace al [runbook](docs/runbooks/tasa-de-error.md) |
+| 7:20 | Diagnóstico con el runbook: la traza en Tempo muestra en rojo la herramienta que falló |
+| 7:30 | `make calma` quita las fallas |
+| 10:00 | La alerta vuelve a *Normal* sola, sin que nadie la apague a mano |
+
+Para repetirlo:
+
+```bash
+make arriba
+SEGUNDOS=900 make trafico   # en otra terminal: 15 min de carga
+make caos                   # espera ~6 min mirando el dashboard y make alertas
+make calma                  # cuando la alerta esté en Firing
+```
+
+Dos cosas que deja ver: la alerta tarda 6 minutos porque espera a que el problema se sostenga (así no despierta a nadie por un pico de un minuto), y el SLO de disponibilidad del dashboard sigue en rojo un rato después de la recuperación: mide todo el rango del dashboard, y el error budget gastado no vuelve.
+
 ## Arquitectura
 
-```
-tráfico ──> agente (FastAPI) ──OTLP──> OTel Collector ──> Prometheus · Tempo · Loki ──> Grafana
-               │ proveedor: simulado | ollama | claude                   │
-               └ herramientas: SQLite                                    │ respuestas
-                                                                         ▼
-                                        evaluador (cada minuto) ──OTLP──> métricas de calidad
+```mermaid
+flowchart LR
+    U([Usuarios · Locust]) -->|POST /chat| A
+    subgraph A[agente · FastAPI]
+        direction TB
+        S[Detector de<br/>prompt injection] --> L[Bucle del agente]
+        L --> P[Modelo<br/>simulado · Ollama · Claude]
+        L --> H[Herramientas<br/>SQLite]
+    end
+    A -->|OTLP: trazas,<br/>métricas y logs| C[OTel Collector]
+    C --> PR[(Prometheus)] & T[(Tempo)] & LK[(Loki)]
+    PR & T & LK --> G[Grafana<br/>dashboards y alertas como código]
+    LK -->|respuestas| E[Evaluador<br/>de calidad]
+    E -->|OTLP| C
+    G -->|alerta + runbook| TG([Telegram])
 ```
 
 Detalle en [docs/arquitectura.md](docs/arquitectura.md). Decisiones en [docs/adr/](docs/adr/).
@@ -98,11 +147,32 @@ Detalle en [docs/arquitectura.md](docs/arquitectura.md). Decisiones en [docs/adr
 - **LLM simulado por defecto** ([ADR 0002](docs/adr/0002-llm-simulado-por-defecto.md)): se comporta como un modelo real para la plataforma (pasos, latencia con colas lentas, tokens que crecen), pero no cuesta dinero ni RAM.
 - **¿Por qué no Langfuse?** ([ADR 0001](docs/adr/0001-construir-vs-usar.md)): el objetivo es aprender a operar toda la cadena; como todo es OpenTelemetry, las mismas trazas se pueden mandar a Langfuse o a Grafana Cloud cambiando variables de entorno.
 
+## Comparativa de modelos
+
+El mismo agente, las mismas preguntas y los mismos dashboards con tres modelos distintos. Así se ve lo que cambia de verdad al pasar de un modelo a otro: latencia, costo y calidad.
+
+| Modelo | p95 en el servidor | Costo por respuesta | Calidad (evaluador) | Qué enseña |
+|---|---|---|---|---|
+| Simulado | 1,48 s | 0,0061 USD¹ | 100 % | La plataforma completa sin gastar dinero ni RAM |
+| Ollama `qwen2.5:1.5b` (CPU) | 25 s | 0 USD² | 27 % | En CPU el SLO de 3 s es inalcanzable y los modelos pequeños olvidan citar la fuente |
+| Claude Opus 5.5 | pendiente | pendiente | pendiente | Se mide con `make claude` y `make comparar` (necesita tu llave de la API) |
+
+¹ Cifra ficticia: el simulado cobra tokens inventados a la tarifa de Claude Opus 5.5 para practicar FinOps.
+² Sin factura por tokens, pero con costo de hardware: RAM, CPU y energía.
+
+**Cómo se midió.** El simulado, con `make comparar` (11 de diciembre de 2026: 508 solicitudes en 5 min con 3 usuarios de Locust). Ollama, con 2 usuarios durante 5 min en un portátil de 5,6 GB sin GPU; el detalle está en [docs/aprendizaje.md](docs/aprendizaje.md#la-cola-y-la-ley-de-little-otra-vez). Para llenar la fila de Claude basta con poner al agente a usarlo (`make claude`) y correr la misma medición:
+
+```bash
+make comparar    # 5 min de carga y luego una fila de esta tabla: p50, p95, errores, costo, tokens y calidad
+```
+
+`make comparar` usa [`scripts/comparar_modelos.py`](scripts/comparar_modelos.py), que consulta Prometheus y agrupa por modelo. Ojo con Claude: 5 minutos de carga son cientos de respuestas pagadas. Además, si el gasto del día llega al tope (`TOPE_DIARIO_USD`), el agente pasa al simulado a mitad de la medición y la tabla mezcla los dos modelos. Empieza con algo corto, como `SEGUNDOS=60 USUARIOS=1 make comparar`.
+
 ## Desarrollo
 
 ```bash
 make venv        # entorno virtual con dependencias de desarrollo
-make pruebas     # ruff + zizmor + 121 pruebas del agente y del evaluador (lo mismo que el CI)
+make pruebas     # ruff + zizmor + mypy estricto + 125 pruebas con cobertura (lo mismo que el CI)
 make humo        # prueba de punta a punta con el stack arriba
 make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.py
 ```
@@ -143,4 +213,4 @@ Fase 1 de 4 terminada; fase 2 en curso (alertas, runbooks, evaluador de calidad,
 
 ## English summary
 
-**AI Control Tower** is an observability and operations platform for AI agents. A demo hardware-store agent (FastAPI, tool calling over SQLite) emits OpenTelemetry traces, metrics and logs following the GenAI semantic conventions. These go to an OTel Collector → Prometheus, Tempo and Loki → Grafana, with dashboards defined as code: golden signals, SLOs, per-conversation traces, token usage, USD cost and blocked prompt-injection attempts. An online evaluator reads each answer from Loki, scores it with rules (cites its source, numbers match the tool results, no leaked internals) and publishes a quality SLO, plus an estimate of the injection detector's false-positive rate. A simulated LLM provider is the default, so the whole stack runs on a 6 GB laptop and in CI at no cost; a local Ollama provider (`qwen2.5:1.5b`, CPU only) and a Claude provider (official `anthropic` SDK, with real cost per token type including prompt-cache reads and writes) are one command away, with a daily spend cap that falls back to the simulated provider and pages on Telegram. Alert rules, contact points and notification policies are provisioned as code too (error rate, p95 latency, projected monthly spend, missing telemetry, multiwindow SLO burn rate and answer quality), each with a runbook, delivered to Telegram and to a local webhook receiver used in CI. Load tests use Locust with normal, spike and attack profiles; the attack profile fails if any injection attempt gets past the detector. CI runs lint, 121 tests and an end-to-end smoke test (including a short Locust run) that checks telemetry actually reaches each backend and that a test notification is delivered. Next: automatic model downgrade on budget or SLO burn, Kubernetes (k3d + Kustomize), supply-chain checks (Trivy, SBOM) and Terraform on a cloud VM.
+**AI Control Tower** is an observability and operations platform for AI agents. A demo hardware-store agent (FastAPI, tool calling over SQLite) emits OpenTelemetry traces, metrics and logs following the GenAI semantic conventions. These go to an OTel Collector → Prometheus, Tempo and Loki → Grafana, with dashboards defined as code: golden signals, SLOs, per-conversation traces, token usage, USD cost and blocked prompt-injection attempts. An online evaluator reads each answer from Loki, scores it with rules (cites its source, numbers match the tool results, no leaked internals) and publishes a quality SLO, plus an estimate of the injection detector's false-positive rate. A simulated LLM provider is the default, so the whole stack runs on a 6 GB laptop and in CI at no cost; a local Ollama provider (`qwen2.5:1.5b`, CPU only) and a Claude provider (official `anthropic` SDK, with real cost per token type including prompt-cache reads and writes) are one command away, with a daily spend cap that falls back to the simulated provider and pages on Telegram. Alert rules, contact points and notification policies are provisioned as code too (error rate, p95 latency, projected monthly spend, missing telemetry, multiwindow SLO burn rate and answer quality), each with a runbook, delivered to Telegram and to a local webhook receiver used in CI. A real chaos game day is recorded as a GIF at the top of this README, and `make comparar` measures p95 latency, cost per answer and quality for whichever model is running. Load tests use Locust with normal, spike and attack profiles; the attack profile fails if any injection attempt gets past the detector. CI runs lint, 121 tests and an end-to-end smoke test (including a short Locust run) that checks telemetry actually reaches each backend and that a test notification is delivered. Next: automatic model downgrade on budget or SLO burn, Kubernetes (k3d + Kustomize), supply-chain checks (Trivy, SBOM) and Terraform on a cloud VM.

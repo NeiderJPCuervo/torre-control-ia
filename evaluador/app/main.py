@@ -47,7 +47,7 @@ class Instrumentos:
         )
 
 
-def configurar_telemetria() -> None:
+def configurar_telemetria() -> None:  # pragma: no cover - la cubre la prueba de humo con el stack arriba
     """Métricas y logs por OTLP, como el agente (ver agente/app/telemetria.py)."""
     from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
     from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
@@ -127,11 +127,24 @@ def procesar(registros: list[Registro], inst: Instrumentos) -> tuple[int, int]:
     return aprobadas, evaluadas
 
 
-def _salir(_senal: int, _marco: FrameType | None) -> None:
+def ciclo(lector: LectorLoki, inst: Instrumentos) -> None:
+    """Un ciclo: lee lo nuevo de Loki, lo evalúa y lo publica."""
+    try:
+        registros = lector.nuevos()
+    # Loki caído, lento o con una respuesta rara: se reintenta en el próximo ciclo.
+    except (OSError, ValueError) as error:
+        log.warning("No pude leer Loki: %s", error)
+        return
+    aprobadas, evaluadas = procesar(registros, inst)
+    bloqueadas = len(registros) - evaluadas
+    log.info("Ciclo: %d evaluadas, %d aprobadas, %d bloqueos revisados", evaluadas, aprobadas, bloqueadas)
+
+
+def _salir(_senal: int, _marco: FrameType | None) -> None:  # pragma: no cover - la llama docker stop
     raise SystemExit(0)
 
 
-def main() -> None:
+def main() -> None:  # pragma: no cover - bucle infinito; la prueba de humo lo corre en el contenedor
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     if os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT"):
         configurar_telemetria()
@@ -142,17 +155,9 @@ def main() -> None:
     log.info("Evaluador listo: lee %s cada %.0f s", lector.url, intervalo)
     while True:
         inicio = time.monotonic()
-        try:
-            registros = lector.nuevos()
-        # Loki caído, lento o con una respuesta rara: se reintenta en el próximo ciclo.
-        except (OSError, ValueError) as error:
-            log.warning("No pude leer Loki: %s", error)
-        else:
-            aprobadas, evaluadas = procesar(registros, inst)
-            bloqueadas = len(registros) - evaluadas
-            log.info("Ciclo: %d evaluadas, %d aprobadas, %d bloqueos revisados", evaluadas, aprobadas, bloqueadas)
+        ciclo(lector, inst)
         time.sleep(max(0.0, intervalo - (time.monotonic() - inicio)))
 
 
-if __name__ == "__main__":
+if __name__ == "__main__":  # pragma: no cover
     main()
