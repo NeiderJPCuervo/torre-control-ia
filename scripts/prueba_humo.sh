@@ -65,20 +65,20 @@ PERFIL=ataque SEGUNDOS=20 docker compose --profile trafico run --rm --no-deps tr
 echo "Alertas"
 reglas_cargadas() {
   local reglas; reglas=$(curl -sf "$GRAFANA/api/v1/provisioning/alert-rules")
-  for uid in torre-tasa-error torre-latencia-p95 torre-gasto-proyectado torre-telemetria-ausente \
+  for uid in torre-tasa-error torre-latencia-p95 torre-gasto-proyectado torre-tope-diario torre-telemetria-ausente \
     torre-burn-rapido torre-burn-lento torre-calidad-baja; do
     grep -q "\"uid\":\"$uid\"" <<<"$reglas" || return 1
   done
 }
-esperar "Grafana cargó las 7 reglas de alerta" reglas_cargadas
+esperar "Grafana cargó las 8 reglas de alerta" reglas_cargadas
 # health = ok cuando la consulta PromQL corrió bien en la última evaluación (cada 1 min).
 reglas_sanas() {
   curl -sf "$GRAFANA/api/prometheus/grafana/api/v1/rules" | python3 -c '
 import json, sys
 reglas = [r for g in json.load(sys.stdin)["data"]["groups"] for r in g["rules"]]
-sys.exit(not (len(reglas) == 7 and all(r["health"] == "ok" for r in reglas)))'
+sys.exit(not (len(reglas) == 8 and all(r["health"] == "ok" for r in reglas)))'
 }
-INTENTOS=60 esperar "las 7 reglas se evalúan sin error" reglas_sanas
+INTENTOS=60 esperar "las 8 reglas se evalúan sin error" reglas_sanas
 # Una marca única por corrida, para no confundirla con una notificación vieja.
 marca="humo-$(date +%s)-$$"
 python3 scripts/alertas.py probar --nota "$marca" >/dev/null && ok "Grafana aceptó la notificación de prueba" \

@@ -17,8 +17,10 @@ from .config import Config
 from .costos import TablaCostos
 from .datos import asegurar_base
 from .fallas import Fallas
+from .guardian import GastoDiario, Guardian
 from .herramientas import Herramientas
-from .proveedores import ErrorProveedor, crear_proveedor
+from .proveedores import ErrorProveedor, Proveedor, crear_proveedor
+from .proveedores.simulado import ProveedorSimulado
 
 # Antes de crear la app: así la instrumentación de FastAPI usa estos proveedores.
 telemetria.configurar()
@@ -30,15 +32,25 @@ async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
     azar = random.Random(config.semilla)
     asegurar_base(config.db_ruta)
     app.state.config = config
+    proveedor = crear_proveedor(config, azar)
     app.state.agente = Agente(
         config=config,
-        proveedor=crear_proveedor(config, azar),
+        proveedor=proveedor,
         herramientas=Herramientas(config.db_ruta),
         costos=TablaCostos.desde_archivo(config.costos_ruta),
         fallas=Fallas(config.falla_herramienta, config.falla_llm, azar),
+        guardian=crear_guardian(config, proveedor, azar),
     )
     yield
     telemetria.cerrar()
+
+
+def crear_guardian(config: Config, proveedor: Proveedor, azar: random.Random) -> Guardian:
+    """Con un proveedor real, el simulado queda de respaldo por si se supera el tope diario."""
+    if config.proveedor == "simulado" or config.tope_diario_usd <= 0:
+        return Guardian(proveedor)
+    respaldo = ProveedorSimulado(azar, config.latencia_factor, config.falla_calidad)
+    return Guardian(proveedor, respaldo, config.tope_diario_usd, GastoDiario(config.gasto_ruta))
 
 
 app = FastAPI(
@@ -78,9 +90,18 @@ class RespuestaChat(BaseModel):
 
 
 @app.get("/salud")
-async def salud(request: Request) -> dict[str, str]:
+async def salud(request: Request) -> dict[str, object]:
     config: Config = request.app.state.config
-    return {"estado": "ok", "version": __version__, "proveedor": config.proveedor}
+    guardian: Guardian = request.app.state.agente.guardian
+    salud_ = {"estado": "ok", "version": __version__, "proveedor": config.proveedor}
+    if guardian.activo:
+        salud_["tope"] = {
+            "gasto_hoy_usd": round(guardian.gastado_hoy(), 6),
+            "limite_usd": guardian.tope_usd,
+            "superado": guardian.superado(),
+            "responde": guardian.proveedor().nombre,
+        }
+    return salud_
 
 
 @app.post("/chat", response_model=RespuestaChat)

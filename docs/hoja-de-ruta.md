@@ -20,7 +20,8 @@ Haz una tarea por rama y abre un PR para cada una: así el historial de GitHub m
 - [x] **Proveedor Ollama:** `app/proveedores/ollama.py` con la API HTTP de Ollama, perfil `ollama` en `compose.yaml` y `make ollama` con `qwen2.5:1.5b`. El tiempo al primer token, el prefill y los tokens/s de generación quedan en cada span `chat`. Ver [ADR 0003](adr/0003-ollama-modelo-local.md) y `docs/aprendizaje.md`, sección 13.
 - [x] **Proveedor Claude:** `app/proveedores/claude.py` con el SDK oficial `anthropic` y `make claude`. Costo real con las cuatro tarifas (entrada, salida, lectura y escritura de la caché del prompt), reintento en otro modelo si Claude rechaza, y el razonamiento medido en cada span. La llave vive solo en `.env`. Ver [ADR 0004](adr/0004-claude-api.md) y `docs/aprendizaje.md`, sección 14.
   - [ ] Medir con tráfico real: tokens, costo por respuesta, aciertos de la caché, latencia y calidad (tabla de la sección 14).
-- [ ] **Tope de gasto diario:** si se supera, vuelve al simulado y dispara una alerta. Pruébalo con un tope de 0,01 USD.
+- [x] **Tope de gasto diario** (`app/guardian.py`): al pasar `TOPE_DIARIO_USD` (1 USD por defecto) en el día, el agente responde con el simulado hasta la medianoche y la alerta `torre-tope-diario` avisa por Telegram. El gasto vive en SQLite, en un volumen, así que un reinicio no salta el tope. Runbook en `docs/runbooks/tope-diario.md`.
+  - [ ] Probarlo con tu llave: `TOPE_DIARIO_USD=0.01 make claude` y un minuto de tráfico.
 
 ## Fase 3: Kubernetes y cadena de suministro (semanas 7 a 9)
 
