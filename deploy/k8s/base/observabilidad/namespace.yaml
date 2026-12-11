@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observabilidad
+  labels:
+    # otel-lgtm corre como root (así viene la imagen), así que aquí el nivel es
+    # "baseline": prohíbe lo peligroso (privileged, hostPath, hostNetwork...) pero
+    # admite root. "warn: restricted" avisa en cada kubectl apply de lo que falta.
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest

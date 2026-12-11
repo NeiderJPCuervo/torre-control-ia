@@ -1,0 +1,8 @@
+# El receptor local de alertas como ConfigMap para Kubernetes (lo usa
+# deploy/k8s/base/observabilidad). Docker Compose monta esta misma carpeta.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - name: receptor-alertas
+    files:
+      - receptor_alertas.py

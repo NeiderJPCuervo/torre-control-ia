@@ -1,0 +1,10 @@
+# La Torre en Kubernetes, sin nada específico de un entorno.
+# Los overlays (local/, y más adelante la nube) ajustan imágenes, puertos y réplicas.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - torre
+  - observabilidad
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: torre-control-ia

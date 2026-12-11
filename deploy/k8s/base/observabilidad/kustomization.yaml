@@ -1,0 +1,13 @@
+# Namespace "observabilidad": la imagen todo en uno grafana/otel-lgtm (OTel Collector,
+# Prometheus, Tempo, Loki y Grafana) y el receptor local de alertas.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: observabilidad
+resources:
+  - namespace.yaml
+  - lgtm.yaml
+  - receptor-alertas.yaml
+  # Dashboards, alertas y el script del receptor: los mismos archivos que usa Docker
+  # Compose, convertidos en ConfigMaps por esas carpetas (una sola fuente de verdad).
+  - ../../../../observabilidad/grafana
+  - ../../../../scripts

@@ -1,0 +1,18 @@
+# Convierte los dashboards y las alertas en ConfigMaps para Kubernetes
+# (lo usa deploy/k8s/base/observabilidad). Docker Compose monta estos mismos archivos.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - name: grafana-dashboards
+    files:
+      - dashboards/costos.json
+      - dashboards/vision-general.json
+  - name: grafana-proveedor-dashboards
+    files:
+      - provisioning/dashboards/torre-control.yaml
+  - name: grafana-alertas
+    files:
+      - alertas/contactos.yaml
+      - alertas/plantillas.yaml
+      - alertas/politicas.yaml
+      - alertas/reglas.yaml

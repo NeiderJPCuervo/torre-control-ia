@@ -1,0 +1,14 @@
+# Overlay para el clúster local de k3d (deploy/k8s/k3d.yaml): `make k8s-arriba`.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - path: puertos.yaml
+# Las imágenes que construye `docker compose build` y que `k3d image import` copia
+# al nodo. Con la etiqueta "local", Kubernetes no intenta bajarlas de un registro.
+images:
+  - name: torre-control-ia/agente
+    newTag: local
+  - name: torre-control-ia/evaluador
+    newTag: local

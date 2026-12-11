@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: evaluador
+  labels:
+    app.kubernetes.io/name: evaluador
+spec:
+  replicas: 1 # una sola copia: dos puntuarían las mismas respuestas dos veces
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: evaluador
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: evaluador
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: evaluador
+          image: torre-control-ia/evaluador
+          envFrom:
+            - configMapRef:
+                name: evaluador
+          # Sin probes: el evaluador no expone HTTP. Si el proceso termina, Kubernetes
+          # reinicia el contenedor solo (restartPolicy: Always).
+          resources:
+            requests: { cpu: 10m, memory: 64Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
