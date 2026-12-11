@@ -142,7 +142,7 @@ Detalle en [docs/arquitectura.md](docs/arquitectura.md). Decisiones en [docs/adr
 
 **Modelo real y local con Ollama** ([ADR 0003](docs/adr/0003-ollama-modelo-local.md)): `make ollama` levanta Ollama, descarga `qwen2.5:1.5b` (~1 GB la primera vez, más ~3,5 GB de imagen) y pone al agente a usarlo. Necesita ~1,5 GB de RAM libres. Los mismos dashboards, alertas y evaluador muestran cómo cambian la latencia, los tokens y la calidad. `make ollama-apagar` vuelve al simulado y libera la RAM. `make caos` y `make arriba` conservan el proveedor en uso; `make lento`, `make degradar` y `make calma` usan el simulado.
 
-**Modelo de pago con Claude** ([ADR 0004](docs/adr/0004-claude-api.md)): pon tu `ANTHROPIC_API_KEY` en `.env` y corre `make claude`. El dashboard de costos muestra lo que factura Anthropic, con la caché del prompt incluida, y cada span `chat` dice cuántos tokens fueron razonamiento. Cada respuesta cuesta dinero: calcula el gasto antes de una prueba de carga. Un **tope de gasto diario** (`TOPE_DIARIO_USD`, 1 USD por defecto) pasa el agente al simulado y avisa por Telegram si se supera. `make calma` vuelve al simulado.
+**Modelo de pago con Claude** ([ADR 0004](docs/adr/0004-claude-api.md)): pon tu `ANTHROPIC_API_KEY` en `.env` y corre `make claude`. El dashboard de costos muestra lo que factura Anthropic, con la caché del prompt incluida, y cada span `chat` dice cuántos tokens fueron razonamiento. Cada respuesta cuesta dinero: calcula el gasto antes de una prueba de carga. El **modo guardián** cuida el bolsillo y el SLO: al 80 % del tope de gasto diario (`TOPE_DIARIO_USD`, 1 USD por defecto) pasa de Opus a Haiku, al 100 % al simulado, y si un modelo falla o se pone lento baja un escalón solo. Cada cambio avisa por Telegram. `make calma` vuelve al simulado.
 
 - **LLM simulado por defecto** ([ADR 0002](docs/adr/0002-llm-simulado-por-defecto.md)): se comporta como un modelo real para la plataforma (pasos, latencia con colas lentas, tokens que crecen), pero no cuesta dinero ni RAM.
 - **¿Por qué no Langfuse?** ([ADR 0001](docs/adr/0001-construir-vs-usar.md)): el objetivo es aprender a operar toda la cadena; como todo es OpenTelemetry, las mismas trazas se pueden mandar a Langfuse o a Grafana Cloud cambiando variables de entorno.
@@ -172,7 +172,7 @@ make comparar    # 5 min de carga y luego una fila de esta tabla: p50, p95, erro
 
 ```bash
 make venv        # entorno virtual con dependencias de desarrollo
-make pruebas     # ruff + zizmor + mypy estricto + 125 pruebas con cobertura (lo mismo que el CI)
+make pruebas     # ruff + zizmor + mypy estricto + 131 pruebas con cobertura (lo mismo que el CI)
 make humo        # prueba de punta a punta con el stack arriba
 make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.py
 ```
@@ -186,7 +186,10 @@ make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.
 | `CLAUDE_MODELO` | `claude-opus-5-5` | Modelo de Claude (`claude-sonnet-5-5` o `claude-haiku-5-5` gastan menos) |
 | `CLAUDE_ESFUERZO` | `low` | Cuánto razona Claude: `low`, `medium`, `high`, `xhigh` o `max` |
 | `CLAUDE_MAX_TOKENS`, `CLAUDE_TIMEOUT_S` | `4096`, `60` | Tope de salida y tiempo máximo de una llamada a Claude |
-| `TOPE_DIARIO_USD` | `1` | Gasto real máximo por día (hora de Colombia); al pasarlo responde el simulado. `0` = sin tope |
+| `TOPE_DIARIO_USD` | `1` | Gasto real máximo por día (hora de Colombia); al 80 % baja a Haiku y al 100 % responde el simulado. `0` = sin tope |
+| `GUARDIAN_CADENA` | vacía | Escalera de modelos del guardián (vacía: `CLAUDE_MODELO`, Haiku y simulado). Ej.: `claude:claude-opus-5-5,ollama,simulado` |
+| `GUARDIAN_MAX_ERRORES`, `GUARDIAN_LATENCIA_S` | `0.25`, `3` | El guardián baja un escalón si en las últimas 20 solicitudes fallan más de ese porcentaje o el p95 pasa esos segundos |
+| `GUARDIAN_ENFRIAMIENTO_S` | `300` | Segundos antes de volver a probar el modelo de arriba |
 | `FALLA_HERRAMIENTA`, `FALLA_LLM` | `0` | Probabilidad de falla inyectada (0 a 1) |
 | `FALLA_CALIDAD` | `0` | Probabilidad de que el simulador degrade una respuesta (0 a 1) |
 | `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | `false` (`true` en `compose.yaml`) | Guarda el texto de las conversaciones en los logs para el evaluador |
@@ -203,7 +206,7 @@ Acciones del CI fijadas por SHA, imagen base por digest, auditoría de los workf
 
 ## Estado
 
-Fase 1 de 4 terminada; fase 2 en curso (alertas, runbooks, evaluador de calidad, pruebas de carga, modelo local con Ollama y proveedor Claude con tope de gasto diario listos). Siguientes pasos en la [hoja de ruta](docs/hoja-de-ruta.md): modo guardián, Kubernetes, Terraform y la nube.
+Fase 1 de 4 terminada; fase 2 en curso (alertas, runbooks, evaluador de calidad, pruebas de carga, modelo local con Ollama y proveedor Claude con tope de gasto diario y modo guardián listos). Siguientes pasos en la [hoja de ruta](docs/hoja-de-ruta.md): Kubernetes, Terraform y la nube.
 
 ## Licencia
 
