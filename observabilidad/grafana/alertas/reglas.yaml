@@ -181,6 +181,8 @@ groups:
           servicio: agente-ferreteria
         annotations:
           __dashboardUid__: torre-costos
+          # Grafana exige los dos: sin __panelId__ rechaza la regla y no arranca.
+          __panelId__: "12"
           summary: Se superó el tope de gasto diario. El agente responde con el simulado hasta la medianoche.
           description: >-
             Gasto real de hoy: {{ printf "%.4f" $values.B.Value }} USD (más que TOPE_DIARIO_USD).
