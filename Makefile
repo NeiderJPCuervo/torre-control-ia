@@ -65,6 +65,11 @@ ollama-apagar: ## Vuelve al simulado y detiene Ollama para liberar su RAM (los m
 	PROVEEDOR=simulado docker compose up -d --wait agente
 	docker compose --profile ollama stop ollama
 
+claude: ## API de Claude: usa PROVEEDOR=claude (necesita ANTHROPIC_API_KEY en .env; cada respuesta cuesta dinero)
+	@grep -qs '^ANTHROPIC_API_KEY=..*' .env || { echo "Falta ANTHROPIC_API_KEY en .env (mira .env.ejemplo)."; exit 1; }
+	PROVEEDOR=claude docker compose up -d --wait agente
+	@echo "El agente usa Claude. Cada respuesta cuesta dinero: 'make calma' vuelve al simulado."
+
 calma: ## Quita fallas, lentitud y mala calidad, y vuelve al proveedor simulado
 	PROVEEDOR=simulado docker compose up -d --wait agente
 
@@ -83,4 +88,4 @@ abajo: ## Apaga todo (los datos de observabilidad se conservan)
 limpiar: ## Apaga todo y borra los datos de observabilidad
 	docker compose down -v
 
-.PHONY: ayuda venv pruebas dashboards arriba trafico pico ataque locust ollama ollama-apagar humo caos lento calma alertas alerta-prueba telegram-chat abajo limpiar
+.PHONY: ayuda venv pruebas dashboards arriba trafico pico ataque locust ollama ollama-apagar claude humo caos lento calma alertas alerta-prueba telegram-chat abajo limpiar

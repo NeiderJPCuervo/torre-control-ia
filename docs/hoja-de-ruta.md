@@ -18,11 +18,9 @@ Haz una tarea por rama y abre un PR para cada una: así el historial de GitHub m
 - [x] **Evaluador** (`evaluador/`): servicio que cada minuto lee en Loki las respuestas recientes y las puntúa con reglas (cita la fuente, cifras fieles a las herramientas, sin datos internos). Publica `evaluador.respuestas` (SLO de calidad ≥ 90 %, con alerta y runbook) y estima los falsos positivos del detector de injection con una segunda opinión. Se prueba con `make degradar`. Idea para después: un LLM como juez sobre una muestra.
 - [x] **Locust** (`carga/locustfile.py`) en lugar de `scripts/trafico.py`, con perfiles normal, pico y ataque (`make trafico`, `make pico`, `make ataque`) e interfaz web (`make locust`). El perfil de ataque falla si algún intento de injection pasa el detector, y la prueba de humo lo corre 20 s en el CI.
 - [x] **Proveedor Ollama:** `app/proveedores/ollama.py` con la API HTTP de Ollama, perfil `ollama` en `compose.yaml` y `make ollama` con `qwen2.5:1.5b`. El tiempo al primer token, el prefill y los tokens/s de generación quedan en cada span `chat`. Ver [ADR 0003](adr/0003-ollama-modelo-local.md) y `docs/aprendizaje.md`, sección 13.
-- [ ] **Proveedor Claude:** `app/proveedores/claude.py` con el SDK oficial `anthropic`.
-  - Credenciales: corre tú `ant auth login` (o define `ANTHROPIC_API_KEY` en `.env`).
-  - Modelo por `CLAUDE_MODEL` (por defecto `claude-opus-5-5`; para gastar menos puedes elegir `claude-haiku-5-5`).
-  - El SDK ya emite spans `anthropic.messages.create` con `gen_ai.usage.*`: no dupliques el conteo de tokens.
-  - **Tope de gasto diario:** si se supera, vuelve al simulado y dispara una alerta. Pruébalo con un tope de 0,01 USD.
+- [x] **Proveedor Claude:** `app/proveedores/claude.py` con el SDK oficial `anthropic` y `make claude`. Costo real con las cuatro tarifas (entrada, salida, lectura y escritura de la caché del prompt), reintento en otro modelo si Claude rechaza, y el razonamiento medido en cada span. La llave vive solo en `.env`. Ver [ADR 0004](adr/0004-claude-api.md) y `docs/aprendizaje.md`, sección 14.
+  - [ ] Medir con tráfico real: tokens, costo por respuesta, aciertos de la caché, latencia y calidad (tabla de la sección 14).
+- [ ] **Tope de gasto diario:** si se supera, vuelve al simulado y dispara una alerta. Pruébalo con un tope de 0,01 USD.
 
 ## Fase 3: Kubernetes y cadena de suministro (semanas 7 a 9)
 

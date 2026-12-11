@@ -51,6 +51,13 @@ class Config:
     ollama_modelo: str = "qwen2.5:1.5b"
     # En CPU, una respuesta larga puede tardar decenas de segundos.
     ollama_timeout_s: float = 120.0
+    # Proveedor "claude": API de Anthropic. La credencial (ANTHROPIC_API_KEY) la lee el SDK
+    # directamente del entorno: no pasa por aquí ni por los logs.
+    claude_modelo: str = "claude-opus-5-5"
+    # Profundidad del razonamiento: low, medium, high, xhigh o max. Más alto = más lento y caro.
+    claude_esfuerzo: str = "low"
+    claude_max_tokens: int = 4096
+    claude_timeout_s: float = 60.0
 
     @classmethod
     def desde_entorno(cls) -> Config:
@@ -68,4 +75,8 @@ class Config:
             ollama_url=os.getenv("OLLAMA_URL", cls.ollama_url).strip(),
             ollama_modelo=os.getenv("OLLAMA_MODELO", cls.ollama_modelo).strip(),
             ollama_timeout_s=_float("OLLAMA_TIMEOUT_S", cls.ollama_timeout_s),
+            claude_modelo=os.getenv("CLAUDE_MODELO", cls.claude_modelo).strip(),
+            claude_esfuerzo=os.getenv("CLAUDE_ESFUERZO", cls.claude_esfuerzo).strip().lower(),
+            claude_max_tokens=_int("CLAUDE_MAX_TOKENS", cls.claude_max_tokens) or cls.claude_max_tokens,
+            claude_timeout_s=_float("CLAUDE_TIMEOUT_S", cls.claude_timeout_s),
         )
