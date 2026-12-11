@@ -19,7 +19,8 @@ from __future__ import annotations
 import functools
 import logging
 import sqlite3
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -43,8 +44,15 @@ class GastoDiario:
         with self._conexion() as db:
             db.execute("CREATE TABLE IF NOT EXISTS gasto (dia TEXT PRIMARY KEY, usd REAL NOT NULL)")
 
-    def _conexion(self) -> sqlite3.Connection:
-        return sqlite3.connect(self._ruta)
+    @contextmanager
+    def _conexion(self) -> Iterator[sqlite3.Connection]:
+        """Abre la base, hace commit (o rollback si algo falla) y la cierra.
+
+        El `with` de una conexión sqlite3 solo hace commit: no la cierra. Sin closing(),
+        Python 3.13 avisa con ResourceWarning y pytest (filterwarnings = error) falla.
+        """
+        with closing(sqlite3.connect(self._ruta)) as db, db:
+            yield db
 
     def total(self, dia: str) -> float:
         with self._conexion() as db:
