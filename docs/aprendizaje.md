@@ -375,6 +375,18 @@ Los filtros de seguridad de Claude pueden declinar una solicitud (HTTP 200 con `
 
 El SDK de Anthropic emite su propio span por llamada (convenciones `gen_ai.*`) con el proveedor de OpenTelemetry que ya registra el agente. En Tempo queda dentro del span `chat` del agente. Las métricas de tokens y costo salen solo del agente: si sumaras tokens desde los spans, contarías dos veces.
 
+### El freno de mano: tope de gasto diario (`agente/app/guardian.py`)
+
+Una alerta de gasto proyectado avisa, pero no frena: si te llega a las 3 a. m., el dinero se sigue yendo mientras duermes. El tope sí frena. Cada llamada a Claude suma su costo real al gasto del día; cuando llega a `TOPE_DIARIO_USD`, el agente responde con el simulado hasta la medianoche (hora de Colombia) y la alerta `torre-tope-diario` avisa por Telegram. Al día siguiente vuelve solo a Claude.
+
+Tres decisiones que vale la pena explicar en una entrevista:
+
+- **El gasto se guarda en SQLite, en un volumen.** Si viviera en memoria, reiniciar el agente borraría la cuenta y saltaría el tope. Un freno que se suelta al reiniciar no es un freno.
+- **El usuario sigue recibiendo respuesta.** Degradar (pasar a un modelo peor) es mejor que fallar con 503: el SLO de disponibilidad no se quema por una decisión de costos.
+- **Se revisa antes de cada solicitud, no a mitad.** Cambiar de modelo a mitad de una conversación rompería el bucle (los bloques de razonamiento de Claude no sirven en otro modelo). El precio: el gasto puede pasar el tope por lo que cuesten las solicitudes en curso.
+
+Límite conocido: con varias réplicas (fase 3), cada una llevaría su propia cuenta. Ahí el gasto tendría que estar en un lugar compartido.
+
 ### Lo que falta medir (tarea para ti)
 
 Con `make claude` y unos minutos de `make trafico` (calcula antes cuánto vas a gastar), anota:
@@ -391,6 +403,7 @@ Con `make claude` y unos minutos de `make trafico` (calcula antes cuánto vas a 
 
 - *¿Cómo calculas el costo de una llamada a un LLM?* Con los tokens que devuelve la API, separados por tarifa: entrada, lectura de caché, escritura en caché y salida. Sumar solo entrada y salida da un número equivocado.
 - *¿Cuándo conviene la caché del prompt?* Cuando un prefijo grande se repite antes de que expire (5 min). Escribir cuesta 1,25x; leer, 0,05x en Opus 5.5. Con dos usos ya se recupera.
+- *¿Cómo evitas una factura sorpresa?* Con dos capas: una alerta que proyecta el gasto del mes y un tope diario que cambia a un modelo gratis cuando se supera, guardado fuera de la memoria del proceso. Y un límite de gasto en la consola del proveedor, por si todo lo demás falla.
 - *¿Por qué no guardas la llave en el código?* Porque el repositorio es público y el historial de git no olvida. La llave vive en `.env` (fuera de git) o en el gestor de secretos del entorno.
 
 ## Dependencias

@@ -32,7 +32,7 @@ Con el proveedor simulado no se gasta dinero real. Los precios de `agente/costos
   - Activa prompt caching para el system prompt y las herramientas.
   - Limita `MAX_PASOS`.
 - **Si es abuso:** limita las solicitudes por usuario (rate limiting) y revisa el detector de injection.
-- **Freno de mano:** el tope de gasto diario de la fase 2 (proveedor Claude) cambia al simulado cuando se pasa el límite.
+- **Freno de mano:** el tope de gasto diario (`TOPE_DIARIO_USD`) cambia al simulado cuando se pasa el límite. Ver [tope-diario.md](tope-diario.md).
 
 ## Cómo probarla
 

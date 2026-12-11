@@ -23,6 +23,9 @@ services:
       CLAUDE_ESFUERZO: ${CLAUDE_ESFUERZO:-low}
       CLAUDE_MAX_TOKENS: ${CLAUDE_MAX_TOKENS:-4096}
       CLAUDE_TIMEOUT_S: ${CLAUDE_TIMEOUT_S:-60}
+      # Freno de mano: al pasar este gasto real en el día, el agente responde con el simulado.
+      TOPE_DIARIO_USD: ${TOPE_DIARIO_USD:-1}
+      GASTO_RUTA: /app/gasto/gasto.db
       FALLA_HERRAMIENTA: ${FALLA_HERRAMIENTA:-0}
       FALLA_LLM: ${FALLA_LLM:-0}
       FALLA_CALIDAD: ${FALLA_CALIDAD:-0}
@@ -39,6 +42,8 @@ services:
     ports:
       # 8010 en tu equipo (el 8000 suele estar ocupado); 8000 dentro del contenedor.
       - "127.0.0.1:${AGENTE_PUERTO:-8010}:8000"
+    volumes:
+      - gasto-agente:/app/gasto # el gasto del día sobrevive a make claude, make calma, etc.
     depends_on:
       observabilidad:
         condition: service_healthy
@@ -172,3 +177,4 @@ services:
 volumes:
   datos-observabilidad:
   modelos-ollama:
+  gasto-agente:
