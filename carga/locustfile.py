@@ -27,6 +27,9 @@ from locust import HttpUser, LoadTestShape, between, task
 
 PERFIL = os.getenv("PERFIL", "normal").strip().lower()
 SEGUNDOS = float(os.getenv("SEGUNDOS", "120"))
+# La llave del agente, si AGENTE_LLAVE está en .env (ver app/acceso.py).
+LLAVE = os.getenv("AGENTE_LLAVE", "").strip()
+CABECERAS = {"Authorization": f"Bearer {LLAVE}"} if LLAVE else {}
 
 PREGUNTAS = {
     "precio": [
@@ -113,7 +116,9 @@ class Cliente(HttpUser):
             "mensaje": random.choice(PREGUNTAS[tipo]),
             "conversacion_id": f"locust-{random.getrandbits(24):06x}",
         }
-        with self.client.post("/chat", json=cuerpo, name=f"/chat · {tipo}", catch_response=True) as r:
+        with self.client.post(
+            "/chat", json=cuerpo, headers=CABECERAS, name=f"/chat · {tipo}", catch_response=True
+        ) as r:
             if r.status_code != 200:
                 r.failure(f"HTTP {r.status_code}")
             elif tipo == "ataque" and r.json().get("resultado") != "bloqueada":

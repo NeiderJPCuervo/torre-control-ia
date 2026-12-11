@@ -33,6 +33,7 @@ Haz una tarea por rama y abre un PR para cada una: así el historial de GitHub m
 - [ ] Prometheus en modo pull sobre `/metrics` (ServiceMonitor o anotaciones).
 - [x] **CI de release** (`release.yml`): al crear un tag `v*`, escaneo con Trivy, SBOM con syft, publicación en GHCR con atestación de procedencia firmada y manifiestos por digest en la release. `kubeconform` valida los manifiestos en cada PR. Ver [release.md](release.md).
   - [ ] Publicar la primera versión (`v0.1.0`) y hacer públicos los paquetes de GHCR.
+- [x] **Llave de API y límite de peticiones en `/chat`** (`AGENTE_LLAVE`, `LIMITE_POR_MINUTO`): 401 y 429 antes de llegar al modelo, con métrica de rechazos. Probado en el CI. Ver [seguridad.md](seguridad.md), sección 7.
 
 ## Fase 4: nube con infraestructura como código (semanas 10 a 12)
 

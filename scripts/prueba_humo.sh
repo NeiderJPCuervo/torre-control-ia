@@ -28,8 +28,15 @@ esperar() {
 echo "Agente"
 curl -sf "$AGENTE/salud" | grep -q '"estado":"ok"' && ok "/salud responde" || falla "/salud no responde"
 
+# Con AGENTE_LLAVE, /chat exige la llave: primero se comprueba que sin ella responde 401.
+LLAVE=${AGENTE_LLAVE:-}
+if [[ -n $LLAVE ]]; then
+  estado=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$AGENTE/chat" -H 'Content-Type: application/json' \
+    -d '{"mensaje":"hola"}')
+  [[ $estado == 401 ]] && ok "/chat sin llave responde 401" || falla "/chat sin llave respondió $estado"
+fi
 respuesta=$(curl -sf -X POST "$AGENTE/chat" -H 'Content-Type: application/json' \
-  -d '{"mensaje":"¿Hay taladro percutor?","conversacion_id":"humo-1"}')
+  -H "Authorization: Bearer $LLAVE" -d '{"mensaje":"¿Hay taladro percutor?","conversacion_id":"humo-1"}')
 echo "$respuesta" | grep -q '"herramientas":\["buscar_producto","consultar_stock"\]' \
   && ok "/chat usó las herramientas esperadas" || falla "respuesta inesperada: $respuesta"
 trace_id=$(echo "$respuesta" | sed -E 's/.*"trace_id":"([0-9a-f]{32})".*/\1/')
@@ -62,7 +69,7 @@ echo "Carga"
 if [[ ${HUMO_ENTORNO:-compose} == k8s ]]; then
   # En Kubernetes no hay red de compose: Locust corre en Docker contra el puerto publicado.
   carga() {
-    docker run --rm --network host -v "$PWD/carga:/mnt/carga:ro" -e PERFIL=ataque -e SEGUNDOS=20 \
+    docker run --rm --network host -v "$PWD/carga:/mnt/carga:ro" -e PERFIL=ataque -e SEGUNDOS=20 -e AGENTE_LLAVE \
       locustio/locust:2.48.0 -f /mnt/carga/locustfile.py --headless --only-summary \
       -u 3 -r 1 -t 20s --host "$AGENTE"
   }

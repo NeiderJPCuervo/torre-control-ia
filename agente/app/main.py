@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import logging
 import random
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
 
 from . import __version__, telemetria
+from .acceso import Acceso
 from .agente import Agente
 from .config import Config
 from .costos import TablaCostos
@@ -21,6 +24,8 @@ from .fallas import Fallas
 from .guardian import Guardian, crear_guardian
 from .herramientas import Herramientas
 from .proveedores import ErrorProveedor
+
+log = logging.getLogger(__name__)
 
 # Antes de crear la app: así la instrumentación de FastAPI usa estos proveedores.
 telemetria.configurar()
@@ -33,6 +38,9 @@ async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
     asegurar_base(config.db_ruta)
     app.state.config = config
     guardian = crear_guardian(config, azar)
+    app.state.acceso = Acceso(config.llaves, config.limite_por_minuto)
+    if config.proveedor == "claude" and not config.llaves:
+        log.warning("PROVEEDOR=claude sin AGENTE_LLAVES: quien llegue a este puerto puede gastar tus créditos.")
     app.state.agente = Agente(
         config=config,
         proveedor=guardian.principal,
@@ -102,7 +110,28 @@ async def salud(request: Request) -> dict[str, object]:
     return salud_
 
 
-@app.post("/chat", response_model=RespuestaChat)
+# auto_error=False: la decisión la toma Acceso (que la llave sea opcional si no hay llaves).
+# Además, /docs muestra el botón "Authorize" para probar con la llave.
+_bearer = HTTPBearer(auto_error=False, description="La llave de AGENTE_LLAVES (solo si está configurada)")
+
+
+def verificar_acceso(
+    request: Request, credenciales: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
+) -> None:
+    """Corre antes de validar el cuerpo: una petición rechazada nunca llega al modelo."""
+    acceso: Acceso = request.app.state.acceso
+    ip = request.client.host if request.client else "desconocida"
+    rechazo = acceso.revisar(credenciales.credentials if credenciales else None, ip)
+    if rechazo is None:
+        return
+    telemetria.instrumentos().rechazos.add(1, {"motivo": rechazo.motivo})
+    encabezados = {"WWW-Authenticate": "Bearer"} if rechazo.estado == 401 else {}
+    if rechazo.reintentar_en:
+        encabezados["Retry-After"] = str(rechazo.reintentar_en)
+    raise HTTPException(status_code=rechazo.estado, detail=rechazo.detalle, headers=encabezados)
+
+
+@app.post("/chat", response_model=RespuestaChat, dependencies=[Depends(verificar_acceso)])
 async def chat(peticion: PeticionChat, request: Request) -> dict[str, Any]:
     agente: Agente = request.app.state.agente
     try:
