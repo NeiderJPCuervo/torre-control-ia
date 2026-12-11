@@ -29,7 +29,7 @@ from .fallas import FallaInyectada, Fallas
 from .guardian import Guardian
 from .herramientas import CATALOGO, ErrorHerramienta, Herramientas
 from .proveedores import ErrorProveedor, LlamadaHerramienta, Mensaje, Proveedor, RespuestaLLM
-from .seguridad import detectar_injection
+from .seguridad import detectar_injection, retirar_injection
 from .telemetria import instrumentos, tracer
 
 log = logging.getLogger(__name__)
@@ -122,8 +122,8 @@ class Agente:
             causa = ""  # por qué falló el modelo, para leerlo en el log sin abrir la traza
             try:
                 if regla := detectar_injection(mensaje):
-                    span.add_event("prompt_injection_detectado", {"regla": regla})
-                    inst.injection.add(1, {"regla": regla})
+                    span.add_event("prompt_injection_detectado", {"regla": regla, "origen": "usuario"})
+                    inst.injection.add(1, {"regla": regla, "origen": "usuario"})
                     r.respuesta, r.resultado = RESPUESTA_BLOQUEO, "bloqueada"
                 else:
                     await self._bucle(mensaje, r, proveedor)
@@ -276,6 +276,21 @@ class Agente:
                 # se abran adentro siguen colgando de este execute_tool.
                 resultado = await asyncio.to_thread(self.herramientas.ejecutar, llamada.nombre, llamada.argumentos)
                 estado, es_error = "ok", False
+                # Injection indirecta (OWASP LLM01): el texto de la base lo pudo escribir un
+                # tercero (p. ej. el nombre que carga un proveedor). Los textos con instrucciones
+                # se reemplazan antes de que el modelo los vea; el resto del resultado sigue igual.
+                resultado, reglas = retirar_injection(resultado)
+                for regla in reglas:
+                    span.add_event("prompt_injection_detectado", {"regla": regla, "origen": "herramienta"})
+                    inst.injection.add(1, {"regla": regla, "origen": "herramienta"})
+                if reglas:
+                    estado = "injection_retirada"
+                    log.warning(
+                        "Injection indirecta en el resultado de %s (%s): se retiró antes de llegar al modelo",
+                        llamada.nombre,
+                        ", ".join(reglas),
+                        extra={"regla": ",".join(reglas), "origen": "herramienta"},
+                    )
             except ErrorHerramienta as error:
                 # Error de negocio (sin stock, código inexistente): el sistema funciona bien.
                 resultado = {"error": str(error), "tipo": "negocio"}

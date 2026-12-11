@@ -138,7 +138,7 @@ flowchart LR
     G -->|alerta + runbook| TG([Telegram])
 ```
 
-Detalle en [docs/arquitectura.md](docs/arquitectura.md). Decisiones en [docs/adr/](docs/adr/).
+Detalle en [docs/arquitectura.md](docs/arquitectura.md). Decisiones en [docs/adr/](docs/adr/). Seguridad del LLM, riesgo por riesgo, frente al OWASP Top 10: [docs/owasp-llm.md](docs/owasp-llm.md).
 
 **Modelo real y local con Ollama** ([ADR 0003](docs/adr/0003-ollama-modelo-local.md)): `make ollama` levanta Ollama, descarga `qwen2.5:1.5b` (~1 GB la primera vez, más ~3,5 GB de imagen) y pone al agente a usarlo. Necesita ~1,5 GB de RAM libres. Los mismos dashboards, alertas y evaluador muestran cómo cambian la latencia, los tokens y la calidad. `make ollama-apagar` vuelve al simulado y libera la RAM. `make caos` y `make arriba` conservan el proveedor en uso; `make lento`, `make degradar` y `make calma` usan el simulado.
 
@@ -172,7 +172,7 @@ make comparar    # 5 min de carga y luego una fila de esta tabla: p50, p95, erro
 
 ```bash
 make venv        # entorno virtual con dependencias de desarrollo
-make pruebas     # ruff + mypy estricto + 125 pruebas con cobertura (lo mismo que el CI)
+make pruebas     # ruff + mypy estricto + 155 pruebas con cobertura (lo mismo que el CI)
 make humo        # prueba de punta a punta con el stack arriba
 make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.py
 ```
