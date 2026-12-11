@@ -31,7 +31,8 @@ Haz una tarea por rama y abre un PR para cada una: así el historial de GitHub m
 - [x] **`deploy/k8s/` con Kustomize:** Deployment, Service, ConfigMap, probes (`/salud`), límites de recursos, Pod Security `restricted` y disco de solo lectura. Validado con `kubeconform` y con una prueba de humo en un clúster k3d real en cada PR. Ver [kubernetes.md](kubernetes.md).
 - [ ] Observabilidad separada en componentes (OTel Collector, Prometheus, Tempo, Loki, Grafana) o con el chart `k8s-monitoring` de Grafana.
 - [ ] Prometheus en modo pull sobre `/metrics` (ServiceMonitor o anotaciones).
-- [ ] CI de release (`release.yml`): escaneo de la imagen con Trivy, SBOM con syft, `kubeconform` para validar manifiestos y publicación en GHCR al crear un tag `v*`.
+- [x] **CI de release** (`release.yml`): al crear un tag `v*`, escaneo con Trivy, SBOM con syft, publicación en GHCR con atestación de procedencia firmada y manifiestos por digest en la release. `kubeconform` valida los manifiestos en cada PR. Ver [release.md](release.md).
+  - [ ] Publicar la primera versión (`v0.1.0`) y hacer públicos los paquetes de GHCR.
 
 ## Fase 4: nube con infraestructura como código (semanas 10 a 12)
 

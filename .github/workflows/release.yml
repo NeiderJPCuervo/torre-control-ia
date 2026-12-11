@@ -1,0 +1,188 @@
+name: Release
+
+# Al crear un tag v* (git tag v0.1.0 && git push origin v0.1.0): construye las imágenes,
+# las escanea con Trivy, genera su SBOM con syft, las publica en GHCR con una atestación
+# de procedencia firmada y crea la release de GitHub con los manifiestos de Kubernetes
+# apuntando a las imágenes por digest. Ver docs/release.md.
+#
+# "Run workflow" a mano (workflow_dispatch) hace todo menos publicar: sirve de ensayo.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+# Nada por defecto: cada job pide solo lo que necesita.
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false # nunca cortar una publicación a la mitad
+
+env:
+  TRIVY_VERSION: 0.77.0
+  # De trivy_0.77.0_checksums.txt. Fijar el checksum importa: en marzo de 2026 alguien
+  # publicó una versión maliciosa de Trivy (0.69.4) y movió las etiquetas de trivy-action.
+  TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+  SYFT_VERSION: 1.57.2
+  # De syft_1.57.2_checksums.txt.
+  SYFT_SHA256: ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b
+  # Sin consultas de "hay versión nueva": la versión la decide este archivo.
+  SYFT_CHECK_FOR_APP_UPDATE: "false"
+  TRIVY_DISABLE_VEX_NOTICE: "true"
+
+jobs:
+  release:
+    name: Imágenes, SBOM y release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # crear la release de GitHub
+      packages: write # publicar en GHCR
+      id-token: write # firmar la atestación (OIDC, sin llaves guardadas)
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Instalar Trivy y syft (verificando su checksum)
+        run: |
+          cd /tmp
+          curl -sSfLO "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" | sha256sum -c -
+          curl -sSfLO "https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz"
+          echo "${SYFT_SHA256}  syft_${SYFT_VERSION}_linux_amd64.tar.gz" | sha256sum -c -
+          sudo tar -xzf "trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" -C /usr/local/bin trivy
+          sudo tar -xzf "syft_${SYFT_VERSION}_linux_amd64.tar.gz" -C /usr/local/bin syft
+
+      - name: Nombres de las imágenes
+        id: nombres
+        env:
+          EVENTO: ${{ github.event_name }}
+        run: |
+          # GHCR exige minúsculas: NeiderJPCuervo/torre-control-ia -> neiderjpcuervo/torre-control-ia
+          base="ghcr.io/${GITHUB_REPOSITORY,,}"
+          if [[ $EVENTO == push ]]; then version=${GITHUB_REF_NAME#v}; else version="ensayo-${GITHUB_SHA::7}"; fi
+          {
+            echo "base=$base"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Construir las imágenes
+        env:
+          BASE: ${{ steps.nombres.outputs.base }}
+          VERSION: ${{ steps.nombres.outputs.version }}
+        run: |
+          # Etiquetas OCI: GHCR las usa para enlazar la imagen con este repositorio.
+          etiquetas=(
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}"
+            --label "org.opencontainers.image.version=${VERSION}"
+            --label "org.opencontainers.image.licenses=MIT"
+          )
+          docker build "${etiquetas[@]}" -t "${BASE}/agente:${VERSION}" agente
+          docker build "${etiquetas[@]}" --build-context agente=agente -t "${BASE}/evaluador:${VERSION}" evaluador
+
+      - name: Escanear con Trivy
+        env:
+          BASE: ${{ steps.nombres.outputs.base }}
+          VERSION: ${{ steps.nombres.outputs.version }}
+        run: |
+          for servicio in agente evaluador; do
+            imagen="${BASE}/${servicio}:${VERSION}"
+            # Informe para humanos en el resumen del job: HIGH y CRITICAL con arreglo disponible.
+            {
+              echo "### Trivy: ${servicio}"
+              echo '```'
+              trivy image --quiet --skip-version-check --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL "$imagen"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            # La puerta: la release se detiene si hay alguna CRITICAL con arreglo disponible.
+            trivy image --quiet --skip-version-check --scanners vuln --ignore-unfixed --severity CRITICAL --exit-code 1 "$imagen"
+          done
+
+      - name: Generar el SBOM con syft
+        env:
+          BASE: ${{ steps.nombres.outputs.base }}
+          VERSION: ${{ steps.nombres.outputs.version }}
+        run: |
+          for servicio in agente evaluador; do
+            syft --quiet "${BASE}/${servicio}:${VERSION}" -o "spdx-json=sbom-${servicio}.spdx.json"
+          done
+          ls -l sbom-*.spdx.json
+
+      - name: Publicar en GHCR
+        id: publicar
+        if: github.event_name == 'push'
+        env:
+          BASE: ${{ steps.nombres.outputs.base }}
+          VERSION: ${{ steps.nombres.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for servicio in agente evaluador; do
+            docker push --quiet "${BASE}/${servicio}:${VERSION}"
+            # El digest (sha256:...) identifica el contenido exacto que se subió.
+            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "${BASE}/${servicio}:${VERSION}")
+            echo "digest_${servicio}=${digest#*@}" >> "$GITHUB_OUTPUT"
+          done
+          docker logout ghcr.io
+
+      - name: Atestación de procedencia del agente
+        if: github.event_name == 'push'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.nombres.outputs.base }}/agente
+          subject-digest: ${{ steps.publicar.outputs.digest_agente }}
+          push-to-registry: true
+
+      - name: Atestación de procedencia del evaluador
+        if: github.event_name == 'push'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.nombres.outputs.base }}/evaluador
+          subject-digest: ${{ steps.publicar.outputs.digest_evaluador }}
+          push-to-registry: true
+
+      - name: Manifiestos de Kubernetes con las imágenes por digest
+        if: github.event_name == 'push'
+        env:
+          BASE: ${{ steps.nombres.outputs.base }}
+          DIGEST_AGENTE: ${{ steps.publicar.outputs.digest_agente }}
+          DIGEST_EVALUADOR: ${{ steps.publicar.outputs.digest_evaluador }}
+        run: |
+          # Un overlay temporal sobre deploy/k8s/base que cambia las imágenes locales por
+          # las de GHCR, fijadas por digest: lo que se despliega es exactamente lo escaneado.
+          mkdir -p /tmp/overlay
+          cp -r deploy observabilidad scripts /tmp/overlay/
+          cat > /tmp/overlay/deploy/k8s/kustomization.yaml <<FIN
+          apiVersion: kustomize.config.k8s.io/v1beta1
+          kind: Kustomization
+          resources:
+            - base
+          images:
+            - name: torre-control-ia/agente
+              newName: ${BASE}/agente
+              digest: ${DIGEST_AGENTE}
+            - name: torre-control-ia/evaluador
+              newName: ${BASE}/evaluador
+              digest: ${DIGEST_EVALUADOR}
+          FIN
+          kubectl kustomize /tmp/overlay/deploy/k8s > torre-k8s.yaml
+          grep -n 'image:' torre-k8s.yaml
+
+      - name: Crear la release de GitHub
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            sbom-agente.spdx.json sbom-evaluador.spdx.json torre-k8s.yaml
+
+      - name: Guardar los SBOM del ensayo
+        if: github.event_name != 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-ensayo
+          path: sbom-*.spdx.json
+          retention-days: 7
