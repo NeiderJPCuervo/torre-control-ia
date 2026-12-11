@@ -25,7 +25,7 @@
 ## Consecuencias
 
 - El dashboard de costos muestra lo que factura Anthropic, con la caché incluida. Se puede medir cuánto ahorra la caché y cuánto cuesta el razonamiento (`claude.razonamiento_tokens` en cada span).
-- Cada respuesta cuesta dinero. `make trafico` o `make pico` con Claude gastan de verdad: antes de una prueba de carga hay que calcular el costo. El tope de gasto diario (`TOPE_DIARIO_USD`, `agente/app/guardian.py`) pasa al simulado si se supera.
+- Cada respuesta cuesta dinero. `make trafico` o `make pico` con Claude gastan de verdad: antes de una prueba de carga hay que calcular el costo. El tope de gasto diario (`TOPE_DIARIO_USD`, `agente/app/guardian.py`) pasa al simulado si se supera, y el modo guardián ([ADR 0005](0005-modo-guardian.md)) baja antes a Haiku.
 - El SDK emite sus propios spans dentro del span `chat`, con el proveedor de OpenTelemetry del agente. Las métricas de tokens y costo salen solo del agente, así que no se cuentan dos veces.
 - El costo con fallback es una cota superior: un rechazo antes de generar nada puede no facturarse, según su categoría, pero aquí se cobra.
 - La latencia depende de la red y de la carga de Anthropic. Los errores pasajeros (429, 5xx, cortes) los reintenta el SDK dos veces antes de que el agente responda 503.

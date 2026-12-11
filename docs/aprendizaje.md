@@ -399,6 +399,24 @@ Tres decisiones que vale la pena explicar en una entrevista:
 
 Límite conocido: con varias réplicas (fase 3), cada una llevaría su propia cuenta. Ahí el gasto tendría que estar en un lugar compartido.
 
+### El modo guardián: degradar antes que fallar
+
+El tope es un interruptor: todo o nada. El guardián lo convierte en una escalera. Por defecto tiene tres escalones: `CLAUDE_MODELO` (Opus 5.5), Haiku 5.5 y el simulado. Con `GUARDIAN_CADENA` puedes armar otra, por ejemplo con Ollama en medio.
+
+Baja de escalón por dos motivos:
+
+- **Presupuesto.** Al 80 % del tope pasa a Haiku: cuesta 0,10 USD por millón de tokens de entrada frente a 4 USD de Opus, así que el 20 % que queda rinde 40 veces más. Al 100 % salta al primer escalón gratis.
+- **SLO.** Mira las últimas 20 solicitudes del escalón actual. Si fallan más del 25 % o el p95 pasa 3 s, baja un escalón. Tras 5 min vuelve a probar el de arriba.
+
+Es el mismo patrón que un *circuit breaker* (cortacircuitos): cuando algo de lo que dependes falla, dejas de insistir, usas una alternativa y cada cierto tiempo pruebas si ya se recuperó. Lo que cambia es que aquí la alternativa no es un error rápido, sino un modelo más simple.
+
+Algunas decisiones:
+
+- **El SLO del guardián es más laxo que el de la alerta (25 % frente a 1 %).** Bajar de modelo empeora las respuestas: solo vale la pena ante una emergencia, como un 529 sostenido de Anthropic o una llave rota. Para el día a día ya están las alertas de tasa de error y de burn rate.
+- **La ventana es por escalón.** Al cambiar de modelo, la ventana empieza limpia: los errores de Opus no deben hacer bajar a Haiku.
+- **Un bloqueo por prompt injection no cuenta.** Dice algo del usuario, no de la salud del modelo.
+- **Cada cambio queda en tres sitios:** un log `evento=guardian_cambio` con el motivo, el gauge `agente.guardian.nivel` (con el modelo como etiqueta) y la alerta `torre-guardian-degradado`, que llega a Telegram.
+
 ### Lo que falta medir (tarea para ti)
 
 Con `make claude` y unos minutos de `make trafico` (calcula antes cuánto vas a gastar), anota:
@@ -416,6 +434,7 @@ Con `make claude` y unos minutos de `make trafico` (calcula antes cuánto vas a 
 - *¿Cómo calculas el costo de una llamada a un LLM?* Con los tokens que devuelve la API, separados por tarifa: entrada, lectura de caché, escritura en caché y salida. Sumar solo entrada y salida da un número equivocado.
 - *¿Cuándo conviene la caché del prompt?* Cuando un prefijo grande se repite antes de que expire (5 min). Escribir cuesta 1,25x; leer, 0,05x en Opus 5.5. Con dos usos ya se recupera.
 - *¿Cómo evitas una factura sorpresa?* Con dos capas: una alerta que proyecta el gasto del mes y un tope diario que cambia a un modelo gratis cuando se supera, guardado fuera de la memoria del proceso. Y un límite de gasto en la consola del proveedor, por si todo lo demás falla.
+- *¿Qué haces si tu proveedor de LLM se cae?* Degradar en vez de fallar: una escalera de modelos con un cortacircuitos que baja de escalón cuando se incumple el SLO y vuelve a probar tras un enfriamiento. El usuario recibe una respuesta más simple en lugar de un 503, y la alerta avisa a una persona.
 - *¿Por qué no guardas la llave en el código?* Porque el repositorio es público y el historial de git no olvida. La llave vive en `.env` (fuera de git) o en el gestor de secretos del entorno.
 
 ## Dependencias

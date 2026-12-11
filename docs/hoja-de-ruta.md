@@ -22,6 +22,7 @@ Haz una tarea por rama y abre un PR para cada una: así el historial de GitHub m
   - [ ] Medir con tráfico real: tokens, costo por respuesta, aciertos de la caché, latencia y calidad (tabla de la sección 14).
 - [x] **Tope de gasto diario** (`app/guardian.py`): al pasar `TOPE_DIARIO_USD` (1 USD por defecto) en el día, el agente responde con el simulado hasta la medianoche y la alerta `torre-tope-diario` avisa por Telegram. El gasto vive en SQLite, en un volumen, así que un reinicio no salta el tope. Runbook en `docs/runbooks/tope-diario.md`.
   - [ ] Probarlo con tu llave: `TOPE_DIARIO_USD=0.01 make claude` y un minuto de tráfico.
+- [x] **Modo guardián** (`app/guardian.py`): escalera de modelos (por defecto Opus, Haiku y simulado; con `GUARDIAN_CADENA` puedes meter Ollama). Baja a Haiku al 80 % del tope y al simulado al 100 %; también baja un escalón si el modelo incumple el SLO (errores o p95) y vuelve a probar el de arriba tras 5 min. La alerta `torre-guardian-degradado` avisa por Telegram. Ver [ADR 0005](adr/0005-modo-guardian.md) y `docs/runbooks/guardian-degradado.md`.
 
 ## Fase 3: Kubernetes y cadena de suministro (semanas 7 a 9)
 

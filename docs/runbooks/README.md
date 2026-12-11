@@ -8,6 +8,7 @@ Un runbook por alerta. Cada notificación trae el enlace al suyo (`runbook_url`)
 | Latencia p95 alta | advertencia | p95 > 3 s (ventana de 5 min), durante 10 min | [latencia-p95.md](latencia-p95.md) |
 | Gasto mensual proyectado alto | advertencia | el ritmo de gasto de la última hora proyecta > 50 USD al mes, durante 10 min | [gasto-proyectado.md](gasto-proyectado.md) |
 | Tope de gasto diario superado | crítica | el gasto real del día llega a `TOPE_DIARIO_USD`; el agente ya pasó al simulado | [tope-diario.md](tope-diario.md) |
+| Modelo degradado por el guardián | advertencia | el agente no responde con su modelo principal (bajó por presupuesto o SLO), durante 1 min | [guardian-degradado.md](guardian-degradado.md) |
 | Agente sin telemetría | crítica | el agente no envía su latido en 1 min, durante 2 min | [telemetria-ausente.md](telemetria-ausente.md) |
 | Error budget quemándose rápido | crítica | burn rate > 14,4 en 1 h y en 5 min, durante 2 min | [burn-rate.md](burn-rate.md) |
 | Error budget quemándose lento | advertencia | burn rate > 6 en 6 h y en 30 min, durante 15 min | [burn-rate.md](burn-rate.md) |
@@ -34,6 +35,8 @@ SEGUNDOS=900 make trafico
 make alertas       # estado de cada regla y notificaciones recibidas
 make calma         # quita todo; las alertas se resuelven solas
 ```
+
+Para la del guardián, sin gastar: `ANTHROPIC_API_KEY= PROVEEDOR=claude docker compose up -d --wait agente` y 1 min de tráfico (ver [su runbook](guardian-degradado.md)).
 
 Para la alerta de telemetría ausente: `docker compose stop agente` y, al terminar, `docker compose start agente`.
 
