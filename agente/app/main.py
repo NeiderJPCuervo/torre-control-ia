@@ -52,8 +52,43 @@ async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
         guardian=guardian,
     )
     app.state.resumen = Resumen(config.prometheus_url, config.tempo_url)
+    anunciar_arranque(config, guardian)
     yield
     telemetria.cerrar()
+
+
+def anunciar_arranque(config: Config, guardian: Guardian) -> None:
+    """Deja en Loki con qué fallas arrancó el agente.
+
+    make caos, lento, degradar y calma reinician el agente, así que este log marca cada
+    paso de un game day. Los dashboards lo muestran como una anotación vertical.
+    """
+    fallas = {
+        "herramientas": config.falla_herramienta,
+        "modelo": config.falla_llm,
+        "calidad": config.falla_calidad,
+    }
+    partes = [f"{nombre} {valor:.0%}" for nombre, valor in fallas.items() if valor]
+    if config.latencia_factor > 1:
+        partes.append(f"latencia x{config.latencia_factor:g}")
+    detalle = "fallas: " + ", ".join(partes) if partes else "sin fallas inyectadas"
+    modelo = guardian.principal.modelo
+    quien = config.proveedor if modelo == config.proveedor else f"{config.proveedor} ({modelo})"
+    log.info(
+        "Agente arrancó con %s; %s.",
+        quien,
+        detalle,
+        extra={
+            "evento": "arranque",
+            "proveedor": config.proveedor,
+            "modelo": modelo,
+            "game_day": bool(partes),
+            "falla_herramienta": config.falla_herramienta,
+            "falla_llm": config.falla_llm,
+            "falla_calidad": config.falla_calidad,
+            "latencia_factor": config.latencia_factor,
+        },
+    )
 
 
 app = FastAPI(

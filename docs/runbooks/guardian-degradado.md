@@ -24,10 +24,10 @@ Los usuarios siguen recibiendo respuesta, pero de un modelo más simple. Por eso
 ## Diagnóstico
 
 1. **¿Quién responde y por qué?** `curl -s http://127.0.0.1:8010/salud` muestra `guardian.escalones`, `guardian.responde` y `guardian.motivo`.
-2. **La historia de los cambios:** en Loki, `{service_name="agente-ferreteria"} | evento="guardian_cambio"`. Cada línea dice de qué modelo a qué modelo y el motivo.
+2. **La historia de los cambios:** el dashboard **Guardián y SLO** (al que enlaza la alerta) muestra el escalón en el tiempo y, al lado, los logs de cada cambio. En Loki: `{service_name="agente-ferreteria"} | evento="guardian_cambio"`. Cada línea dice de qué modelo a qué modelo y el motivo.
 3. **Si el motivo es presupuesto:** sigue el runbook del [tope diario](tope-diario.md). Bajar a Haiku al 80 % es el plan: el gasto rinde 40 veces más.
 4. **Si el motivo son errores:** en Tempo, `{ span.gen_ai.provider.name = "anthropic" && status = error }`. El atributo `error.type` y el mensaje dicen si fue 429 (límite de la cuenta), 529 (Anthropic sobrecargado), 401 (llave) o red. Mira también [status.claude.com](https://status.claude.com).
-5. **Si el motivo es latencia:** compara el p95 por modelo en el dashboard Visión general. Opus razona más que Haiku: si con `CLAUDE_ESFUERZO=low` no cumple los 3 s con tu tráfico, el guardián lo va a notar cada vez que vuelva a probarlo.
+5. **Si el motivo es latencia:** en el dashboard Visión general elige cada modelo en la variable *Modelo* y compara su p95. Opus razona más que Haiku: si con `CLAUDE_ESFUERZO=low` no cumple los 3 s con tu tráfico, el guardián lo va a notar cada vez que vuelva a probarlo.
 
 ## Mitigación
 

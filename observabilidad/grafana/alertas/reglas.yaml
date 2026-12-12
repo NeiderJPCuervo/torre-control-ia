@@ -221,8 +221,8 @@ groups:
           severidad: advertencia
           servicio: agente-ferreteria
         annotations:
-          __dashboardUid__: torre-costos
-          __panelId__: "17"
+          __dashboardUid__: torre-slo
+          __panelId__: "11"
           summary: El guardián bajó de modelo. El agente responde, pero no con el modelo principal.
           description: >-
             Escalón actual: {{ printf "%.0f" $values.A.Value }} (0 = el principal). El motivo está en
@@ -317,8 +317,8 @@ groups:
           severidad: critica
           servicio: agente-ferreteria
         annotations:
-          __dashboardUid__: torre-vision-general
-          __panelId__: "3"
+          __dashboardUid__: torre-slo
+          __panelId__: "6"
           summary: A este ritmo, el error budget del mes se acaba en menos de 2 días.
           description: >-
             Burn rate {{ printf "%.1f" $values.A.Value }} en 1 h y {{ printf "%.1f" $values.B.Value }}
@@ -364,8 +364,8 @@ groups:
           severidad: advertencia
           servicio: agente-ferreteria
         annotations:
-          __dashboardUid__: torre-vision-general
-          __panelId__: "3"
+          __dashboardUid__: torre-slo
+          __panelId__: "6"
           summary: A este ritmo, el error budget del mes se acaba en unos 5 días.
           description: >-
             Burn rate {{ printf "%.1f" $values.A.Value }} en 6 h y {{ printf "%.1f" $values.B.Value }}

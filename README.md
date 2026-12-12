@@ -18,13 +18,15 @@ El agente de ejemplo es el asistente de una ferretería de Medellín: consulta p
 
 *La consola web: señales doradas en vivo, presupuesto de error, guardián y gasto. Cada respuesta del chat muestra sus herramientas, tokens, costo y latencia, y abajo se dibuja la cascada de su traza. El intento de prompt injection se bloquea antes de llegar al modelo.*
 
-| Visión general: señales doradas, SLO y calidad | Una conversación en Tempo: cada paso del agente |
+| Visión general: señales doradas, SLO y calidad | Guardián y SLO: error budget y burn rate |
 |---|---|
-| [![Dashboard de visión general](docs/img/vision-general.png)](docs/img/vision-general.png) | [![Traza de una conversación con una herramienta en rojo](docs/img/traza.png)](docs/img/traza.png) |
-| **Costos (FinOps): dólares, tokens y proyección del mes** | **Alertas como código, cada una con su runbook** |
-| [![Dashboard de costos](docs/img/costos.png)](docs/img/costos.png) | [![Reglas de alerta en Grafana](docs/img/alertas.png)](docs/img/alertas.png) |
+| [![Dashboard de visión general](docs/img/vision-general.png)](docs/img/vision-general.png) | [![Dashboard de guardián y SLO](docs/img/guardian-slo.png)](docs/img/guardian-slo.png) |
+| **Costos (FinOps): dólares, tokens y proyección del mes** | **Una conversación en Tempo: cada paso del agente** |
+| [![Dashboard de costos](docs/img/costos.png)](docs/img/costos.png) | [![Traza de una conversación con una herramienta en rojo](docs/img/traza.png)](docs/img/traza.png) |
+| **Alertas como código, cada una con su runbook** | |
+| [![Reglas de alerta en Grafana](docs/img/alertas.png)](docs/img/alertas.png) | |
 
-Las capturas son del stack corriendo en local con el proveedor simulado, justo después del simulacro del GIF.
+Los tres dashboards usan la paleta de la consola, y cada color significa siempre lo mismo: verde bien, ámbar cuidado, rojo mal y violeta seguridad. Las líneas verticales son anotaciones: cada arranque del agente (un paso del game day, como `make caos` o `make calma`) y cada cambio de modelo del guardián. Las variables *Proveedor* y *Modelo* filtran los paneles para comparar modelos. Las capturas de los dashboards son de un simulacro con el proveedor simulado: tráfico normal, un ataque de prompt injection, `make caos` y `make calma`.
 
 ## Arranque rápido
 
@@ -131,7 +133,7 @@ make caos                   # espera ~6 min mirando el dashboard y make alertas
 make calma                  # cuando la alerta esté en Firing
 ```
 
-Dos cosas que deja ver: la alerta tarda 6 minutos porque espera a que el problema se sostenga (así no despierta a nadie por un pico de un minuto), y el SLO de disponibilidad del dashboard sigue en rojo un rato después de la recuperación: mide todo el rango del dashboard, y el error budget gastado no vuelve.
+En los dashboards, una anotación vertical marca el momento de cada `make caos` y `make calma`, con las fallas que tenía el agente al arrancar. Dos cosas que deja ver: la alerta tarda 6 minutos porque espera a que el problema se sostenga (así no despierta a nadie por un pico de un minuto), y el SLO de disponibilidad del dashboard sigue en rojo un rato después de la recuperación: mide todo el rango del dashboard, y el error budget gastado no vuelve.
 
 ## Arquitectura
 

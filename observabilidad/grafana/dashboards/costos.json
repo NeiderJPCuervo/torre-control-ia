@@ -15,16 +15,133 @@
   "schemaVersion": 39,
   "editable": true,
   "graphTooltip": 1,
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "name": "Alertas y anotaciones",
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "type": "dashboard"
+      },
+      {
+        "name": "Game day (arranques del agente)",
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "enable": true,
+        "iconColor": "#5eead4",
+        "expr": "{service_name=\"agente-ferreteria\"} | evento=\"arranque\"",
+        "target": {
+          "refId": "Anno",
+          "expr": "{service_name=\"agente-ferreteria\"} | evento=\"arranque\"",
+          "queryType": "range"
+        }
+      },
+      {
+        "name": "Guardián (cambios de modelo y tope)",
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "enable": true,
+        "iconColor": "#fbbf24",
+        "expr": "{service_name=\"agente-ferreteria\"} | evento=~\"guardian_cambio|tope_superado\"",
+        "target": {
+          "refId": "Anno",
+          "expr": "{service_name=\"agente-ferreteria\"} | evento=~\"guardian_cambio|tope_superado\"",
+          "queryType": "range"
+        }
+      }
+    ]
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "proveedor",
+        "label": "Proveedor",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(agente_solicitudes_total{service_name=\"agente-ferreteria\"}, gen_ai_provider_name)",
+          "refId": "proveedor"
+        },
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "sort": 1
+      },
+      {
+        "name": "modelo",
+        "label": "Modelo",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(agente_solicitudes_total{service_name=\"agente-ferreteria\",gen_ai_provider_name=~\"$proveedor\"}, gen_ai_request_model)",
+          "refId": "modelo"
+        },
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "sort": 1
+      }
+    ]
+  },
   "links": [
     {
       "title": "Visión general",
       "type": "link",
-      "url": "/d/torre-vision-general"
+      "url": "/d/torre-vision-general",
+      "keepTime": true
+    },
+    {
+      "title": "Guardián y SLO",
+      "type": "link",
+      "url": "/d/torre-slo",
+      "keepTime": true
     },
     {
       "title": "Costos (FinOps)",
       "type": "link",
-      "url": "/d/torre-costos"
+      "url": "/d/torre-costos",
+      "keepTime": true
+    },
+    {
+      "title": "Consola web",
+      "type": "link",
+      "url": "http://127.0.0.1:8030",
+      "targetBlank": true,
+      "icon": "external link"
     }
   ],
   "panels": [
@@ -56,20 +173,26 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(agente_costo_usd_total{service_name=\"agente-ferreteria\"}[$__range]))",
-          "instant": true
+          "expr": "sum(increase(agente_costo_usd_total{service_name=\"agente-ferreteria\",gen_ai_provider_name=~\"$proveedor\",gen_ai_request_model=~\"$modelo\"}[$__range]))",
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
           "decimals": 4,
+          "noValue": "Sin tráfico aún",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
                 "value": null,
-                "color": "blue"
+                "color": "#64748b"
+              },
+              {
+                "value": -1000000000000.0,
+                "color": "#60a5fa"
               }
             ]
           },
@@ -83,10 +206,15 @@
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
         },
-        "colorMode": "background",
-        "graphMode": "none"
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
       },
       "id": 2,
       "gridPos": {
@@ -111,20 +239,26 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(agente_costo_usd_total{service_name=\"agente-ferreteria\"}[$__range])) / sum(increase(agente_solicitudes_total{service_name=\"agente-ferreteria\",resultado=\"ok\"}[$__range]))",
-          "instant": true
+          "expr": "sum(increase(agente_costo_usd_total{service_name=\"agente-ferreteria\",gen_ai_provider_name=~\"$proveedor\",gen_ai_request_model=~\"$modelo\"}[$__range])) / sum(increase(agente_solicitudes_total{service_name=\"agente-ferreteria\",gen_ai_provider_name=~\"$proveedor\",gen_ai_request_model=~\"$modelo\",resultado=\"ok\"}[$__range]))",
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
           "decimals": 5,
+          "noValue": "Sin tráfico aún",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
                 "value": null,
-                "color": "blue"
+                "color": "#64748b"
+              },
+              {
+                "value": -1000000000000.0,
+                "color": "#60a5fa"
               }
             ]
           },
@@ -138,10 +272,15 @@
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
         },
-        "colorMode": "background",
-        "graphMode": "none"
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
       },
       "id": 3,
       "gridPos": {
@@ -154,7 +293,7 @@
     {
       "type": "stat",
       "title": "Proyección mensual",
-      "description": "Si el ritmo de la última hora siguiera 30 días. Así se detecta un gasto que se dispara.",
+      "description": "Si el ritmo de la última hora siguiera 30 días. Así se detecta un gasto que se dispara. Alerta: > 50 USD.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -166,28 +305,34 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(agente_costo_usd_total{service_name=\"agente-ferreteria\"}[1h])) * 3600 * 24 * 30",
-          "instant": true
+          "expr": "sum(rate(agente_costo_usd_total{service_name=\"agente-ferreteria\",gen_ai_provider_name=~\"$proveedor\",gen_ai_request_model=~\"$modelo\"}[1h])) * 3600 * 24 * 30",
+          "instant": false,
+          "range": true
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
           "decimals": 2,
+          "noValue": "Sin tráfico aún",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
                 "value": null,
-                "color": "green"
+                "color": "#64748b"
+              },
+              {
+                "value": -1000000000000.0,
+                "color": "#6ee7b7"
               },
               {
                 "value": 50,
-                "color": "orange"
+                "color": "#fbbf24"
               },
               {
                 "value": 200,
-                "color": "red"
+                "color": "#f87171"
               }
             ]
           },
@@ -201,10 +346,15 @@
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
         },
-        "colorMode": "background",
-        "graphMode": "none"
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
       },
       "id": 4,
       "gridPos": {
@@ -229,20 +379,26 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(gen_ai_client_token_usage_sum{service_name=\"agente-ferreteria\"}[$__range]))",
-          "instant": true
+          "expr": "sum(increase(gen_ai_client_token_usage_sum{service_name=\"agente-ferreteria\",gen_ai_provider_name=~\"$proveedor\",gen_ai_request_model=~\"$modelo\"}[$__range]))",
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
           "decimals": 0,
+          "noValue": "Sin tráfico aún",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
                 "value": null,
-                "color": "blue"
+                "color": "#64748b"
+              },
+              {
+                "value": -1000000000000.0,
+                "color": "#60a5fa"
               }
             ]
           },
@@ -256,10 +412,15 @@
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
         },
-        "colorMode": "background",
-        "graphMode": "none"
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
       },
       "id": 5,
       "gridPos": {
@@ -297,17 +458,31 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (gen_ai_response_model) (rate(agente_costo_usd_total{service_name=\"agente-ferreteria\"}[5m])) * 3600",
+          "expr": "sum by (gen_ai_response_model) (rate(agente_costo_usd_total{service_name=\"agente-ferreteria\",gen_ai_provider_name=~\"$proveedor\",gen_ai_request_model=~\"$modelo\"}[5m])) * 3600",
           "legendFormat": "{{gen_ai_response_model}}"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
+          "noValue": "Sin tráfico aún",
+          "color": {
+            "mode": "shades",
+            "fixedColor": "#60a5fa"
+          },
           "custom": {
-            "fillOpacity": 10,
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
             "lineWidth": 2,
-            "showPoints": "never"
+            "fillOpacity": 18,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "axisSoftMin": 0,
+            "axisBorderShow": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
           }
         },
         "overrides": []
@@ -315,10 +490,12 @@
       "options": {
         "legend": {
           "displayMode": "list",
-          "placement": "bottom"
+          "placement": "bottom",
+          "calcs": []
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "id": 7,
@@ -344,28 +521,75 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (gen_ai_token_type) (rate(gen_ai_client_token_usage_sum{service_name=\"agente-ferreteria\"}[1m])) * 60",
+          "expr": "sum by (gen_ai_token_type) (rate(gen_ai_client_token_usage_sum{service_name=\"agente-ferreteria\",gen_ai_provider_name=~\"$proveedor\",gen_ai_request_model=~\"$modelo\"}[1m])) * 60",
           "legendFormat": "{{gen_ai_token_type}}"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
+          "noValue": "Sin tráfico aún",
+          "color": {
+            "mode": "shades",
+            "fixedColor": "#60a5fa"
+          },
           "custom": {
-            "fillOpacity": 10,
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
             "lineWidth": 2,
-            "showPoints": "never"
+            "fillOpacity": 18,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "axisSoftMin": 0,
+            "axisBorderShow": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "input"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#60a5fa"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "output"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5eead4"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
           "displayMode": "list",
-          "placement": "bottom"
+          "placement": "bottom",
+          "calcs": []
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "id": 8,
@@ -391,17 +615,31 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(gen_ai_client_token_usage_sum{service_name=\"agente-ferreteria\",gen_ai_token_type=\"input\"}[5m])) / sum(rate(gen_ai_client_token_usage_count{service_name=\"agente-ferreteria\",gen_ai_token_type=\"input\"}[5m]))",
+          "expr": "sum(rate(gen_ai_client_token_usage_sum{service_name=\"agente-ferreteria\",gen_ai_provider_name=~\"$proveedor\",gen_ai_request_model=~\"$modelo\",gen_ai_token_type=\"input\"}[5m])) / sum(rate(gen_ai_client_token_usage_count{service_name=\"agente-ferreteria\",gen_ai_provider_name=~\"$proveedor\",gen_ai_request_model=~\"$modelo\",gen_ai_token_type=\"input\"}[5m]))",
           "legendFormat": "promedio"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
+          "noValue": "Sin tráfico aún",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#60a5fa"
+          },
           "custom": {
-            "fillOpacity": 10,
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
             "lineWidth": 2,
-            "showPoints": "never"
+            "fillOpacity": 18,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "axisSoftMin": 0,
+            "axisBorderShow": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
           }
         },
         "overrides": []
@@ -409,10 +647,12 @@
       "options": {
         "legend": {
           "displayMode": "list",
-          "placement": "bottom"
+          "placement": "bottom",
+          "calcs": []
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "id": 9,
@@ -426,7 +666,7 @@
     {
       "type": "bargauge",
       "title": "Intentos de injection por origen y regla (rango)",
-      "description": "usuario: mensajes bloqueados en /chat; cada uno es una llamada al modelo que no se pagó. herramienta: textos con instrucciones escondidas en datos de la tienda (injection indirecta), retirados antes de llegar al modelo.",
+      "description": "usuario: mensajes bloqueados en /chat; cada uno es una llamada al modelo que no se pagó. herramienta: textos con instrucciones escondidas en datos de la tienda (injection indirecta), retirados antes de llegar al modelo. Prueba con make ataque.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -447,15 +687,29 @@
         "defaults": {
           "unit": "none",
           "decimals": 0,
+          "min": 0,
+          "noValue": "Sin intentos de injection",
           "color": {
             "mode": "fixed",
-            "fixedColor": "purple"
+            "fixedColor": "#c4b5fd"
           }
-        }
+        },
+        "overrides": []
       },
       "options": {
         "orientation": "horizontal",
-        "displayMode": "basic"
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "top",
+        "sizing": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
       },
       "id": 10,
       "gridPos": {
@@ -494,19 +748,25 @@
             "uid": "prometheus"
           },
           "expr": "max(agente_tope_gasto_hoy_usd{service_name=\"agente-ferreteria\"})",
-          "instant": true
+          "instant": false,
+          "range": true
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
           "decimals": 4,
+          "noValue": "Solo con un proveedor de pago",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
                 "value": null,
-                "color": "blue"
+                "color": "#64748b"
+              },
+              {
+                "value": -1000000000000.0,
+                "color": "#60a5fa"
               }
             ]
           },
@@ -520,17 +780,22 @@
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
         },
-        "colorMode": "background",
-        "graphMode": "none"
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
       },
       "id": 12,
       "gridPos": {
         "x": 0,
         "y": 23,
         "w": 6,
-        "h": 4
+        "h": 8
       }
     },
     {
@@ -549,27 +814,33 @@
             "uid": "prometheus"
           },
           "expr": "max(agente_tope_gasto_hoy_usd{service_name=\"agente-ferreteria\"}) / max(agente_tope_limite_usd{service_name=\"agente-ferreteria\"})",
-          "instant": true
+          "instant": false,
+          "range": true
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit",
           "decimals": 0,
+          "noValue": "Solo con un proveedor de pago",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
                 "value": null,
-                "color": "green"
+                "color": "#64748b"
+              },
+              {
+                "value": -1000000000000.0,
+                "color": "#6ee7b7"
               },
               {
                 "value": 0.8,
-                "color": "orange"
+                "color": "#fbbf24"
               },
               {
                 "value": 1,
-                "color": "red"
+                "color": "#f87171"
               }
             ]
           },
@@ -583,17 +854,22 @@
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
         },
-        "colorMode": "background",
-        "graphMode": "none"
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true
       },
       "id": 13,
       "gridPos": {
         "x": 6,
         "y": 23,
         "w": 6,
-        "h": 4
+        "h": 8
       }
     },
     {
@@ -627,21 +903,68 @@
       "fieldConfig": {
         "defaults": {
           "unit": "currencyUSD",
+          "noValue": "Solo con un proveedor de pago",
+          "color": {
+            "mode": "shades",
+            "fixedColor": "#60a5fa"
+          },
           "custom": {
-            "fillOpacity": 10,
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
             "lineWidth": 2,
-            "showPoints": "never"
+            "fillOpacity": 18,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "axisSoftMin": 0,
+            "axisBorderShow": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "gasto de hoy"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#60a5fa"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "tope"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f87171"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
           "displayMode": "list",
-          "placement": "bottom"
+          "placement": "bottom",
+          "calcs": []
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
       "id": 14,
@@ -649,131 +972,6 @@
         "x": 12,
         "y": 23,
         "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "type": "row",
-      "title": "Modo guardián (solo con un proveedor de pago)",
-      "collapsed": false,
-      "panels": [],
-      "id": 15,
-      "gridPos": {
-        "x": 0,
-        "y": 31,
-        "w": 24,
-        "h": 1
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Modelo que responde",
-      "description": "Escalón de la escalera que atiende ahora (0 = el modelo principal). El nombre es el modelo.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max by (gen_ai_request_model) (agente_guardian_nivel{service_name=\"agente-ferreteria\"})",
-          "instant": true,
-          "legendFormat": "{{gen_ai_request_model}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              },
-              {
-                "value": 1,
-                "color": "orange"
-              },
-              {
-                "value": 2,
-                "color": "red"
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "background",
-        "graphMode": "none",
-        "textMode": "value_and_name"
-      },
-      "id": 16,
-      "gridPos": {
-        "x": 0,
-        "y": 32,
-        "w": 6,
-        "h": 8
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Escalón del guardián",
-      "description": "Cada bajada es un cambio de modelo por presupuesto o por SLO; el motivo está en Loki ({service_name=\"agente-ferreteria\"} | evento=\"guardian_cambio\").",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max by (gen_ai_request_model) (agente_guardian_nivel{service_name=\"agente-ferreteria\"})",
-          "legendFormat": "{{gen_ai_request_model}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "custom": {
-            "fillOpacity": 10,
-            "lineWidth": 2,
-            "showPoints": "never"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "id": 17,
-      "gridPos": {
-        "x": 6,
-        "y": 32,
-        "w": 18,
         "h": 8
       }
     }
