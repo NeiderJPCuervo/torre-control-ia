@@ -4,6 +4,10 @@
 #   docker compose --profile trafico run --rm --no-deps trafico   2 minutos de carga con Locust
 #
 # Los puertos solo escuchan en 127.0.0.1: nada queda expuesto a tu red.
+#
+# Las imágenes de terceros van fijadas por digest (etiqueta@sha256:...): la etiqueta
+# es para humanos y el digest garantiza el contenido exacto. Dependabot propone el
+# digest nuevo cada semana (ver docs/seguridad.md).
 
 name: torre-control-ia
 
@@ -82,7 +86,7 @@ services:
   # Imagen todo en uno de Grafana: OTel Collector + Prometheus + Tempo + Loki + Grafana.
   # Ideal para desarrollo con poca RAM; en la fase 3 se separa en componentes.
   observabilidad:
-    image: grafana/otel-lgtm:0.42.0
+    image: grafana/otel-lgtm:0.42.0@sha256:4985d774edb38c05314eb517b929af7464340d8e025e4aff789d395ca74281f1
     environment:
       # Grafana sin login solo porque escucha en 127.0.0.1. Nunca así en un servidor.
       GF_AUTH_ANONYMOUS_ENABLED: "true"
@@ -110,7 +114,7 @@ services:
   # Recibe las notificaciones de Grafana (webhook) y las escribe en su log.
   # Sirve para probar las alertas sin cuentas: docker compose logs -f receptor-alertas
   receptor-alertas:
-    image: python:3.12-slim
+    image: python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
     command: ["python", "-u", "/scripts/receptor_alertas.py", "--puerto", "8080"]
     user: "65534:65534" # nobody: no necesita root
     volumes:
@@ -129,7 +133,7 @@ services:
   # modelo y reinicia el agente con PROVEEDOR=ollama. `make ollama-apagar` libera la RAM.
   ollama:
     profiles: ["ollama"]
-    image: ollama/ollama:0.40.21
+    image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
     environment:
       # En CPU es mejor atender de a una solicitud: dos a la vez se reparten los núcleos
       # y las dos tardan el doble. El resto espera en cola (se ve en la latencia).
@@ -152,7 +156,7 @@ services:
   # PERFIL=normal|pico|ataque, SEGUNDOS de duración y USUARIOS simultáneos.
   trafico:
     profiles: ["trafico"]
-    image: locustio/locust:2.48.0
+    image: locustio/locust:2.48.0@sha256:9dd87640cce4fb863828f2a0c743edc8165ad5e13a1690f7ba2a71fc4c9e1081
     command: >-
       -f /mnt/carga/locustfile.py --headless --only-summary
       -u ${USUARIOS:-3} -r 1 -t ${SEGUNDOS:-120}s --host http://agente:8000
@@ -170,7 +174,7 @@ services:
   # Locust con interfaz web en http://127.0.0.1:8089: `make locust`.
   locust:
     profiles: ["locust"]
-    image: locustio/locust:2.48.0
+    image: locustio/locust:2.48.0@sha256:9dd87640cce4fb863828f2a0c743edc8165ad5e13a1690f7ba2a71fc4c9e1081
     command: -f /mnt/carga/locustfile.py --host http://agente:8000 -u ${USUARIOS:-3} -r 1
     environment:
       PERFIL: ${PERFIL:-normal}
