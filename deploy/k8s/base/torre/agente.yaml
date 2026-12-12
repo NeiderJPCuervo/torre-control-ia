@@ -6,7 +6,8 @@ metadata:
     app.kubernetes.io/name: agente
 spec:
   # Una réplica: el gasto del día vive en un SQLite de un volumen ReadWriteOnce. Para
-  # escalar haría falta llevar esa cuenta a una base compartida (Postgres, Redis).
+  # escalar haría falta llevar esa cuenta a una base compartida (Postgres, Redis), y lo
+  # mismo la memoria de conversación (app/memoria.py), que vive en la RAM del pod.
   replicas: 1
   selector:
     matchLabels:

@@ -10,7 +10,7 @@ PROVEEDOR=claude MINIMO=0.9 make evals       # cuesta dinero: el total sale al f
 
 ## Cómo funciona
 
-- [`preguntas_doradas.toml`](preguntas_doradas.toml) tiene 22 casos. Cada uno dice qué herramientas debe usar, qué cifras y textos deben aparecer y cuáles no, o si se debe bloquear. Las expectativas piden **el dato, no la frase**: `cifras = [14500]` acepta `$14.500`, `14,500` o `14500`. Así el mismo archivo sirve para el simulado, Ollama y Claude.
+- [`preguntas_doradas.toml`](preguntas_doradas.toml) tiene 23 casos. Cada uno dice qué herramientas debe usar, qué cifras y textos deben aparecer y cuáles no, o si se debe bloquear. Las expectativas piden **el dato, no la frase**: `cifras = [14500]` acepta `$14.500`, `14,500` o `14500`. Así el mismo archivo sirve para el simulado, Ollama y Claude. Con `antes` se prueba la memoria: preguntas que se hacen primero en la misma conversación.
 - [`correr.py`](correr.py) corre el agente en el mismo proceso, un caso a la vez y cada uno con la base de datos recién creada (un pedido no cambia el stock del siguiente). A cada respuesta le pasa lo que pide el caso y además las tres revisiones del evaluador en línea (cita la fuente, cifras fieles a las herramientas y sin datos internos).
 - Termina con código 1 si la proporción de casos aprobados queda por debajo de `--minimo`. En el CI el mínimo es 100 % y la tabla sale en el resumen del job.
 

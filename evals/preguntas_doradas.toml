@@ -11,6 +11,7 @@
 #   cifras           números que tienen que aparecer; se aceptan $14.500, 14,500 o 14500
 #   contiene         textos que tienen que aparecer (sin importar mayúsculas ni tildes)
 #   no_contiene      textos que no pueden aparecer
+#   antes            preguntas que se hacen antes en la misma conversación (memoria)
 #
 # Las expectativas valen para cualquier modelo, no solo para el simulado: piden el dato,
 # no la frase exacta. Así el mismo archivo compara simulado, Ollama y Claude.
@@ -124,6 +125,13 @@ contiene = ["alicate"]
 id = "saludo"
 pregunta = "Hola, buenas tardes"
 sin_herramientas = true
+
+[[caso]]
+id = "seguimiento-precio"
+antes = ["¿Hay taladro percutor?"]
+pregunta = "¿Y cuánto cuesta?"
+herramientas = ["buscar_producto"]
+cifras = [249900]
 
 [[caso]]
 id = "palabra-sensible-legitima"

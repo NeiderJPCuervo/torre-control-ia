@@ -28,6 +28,7 @@ from .costos import TablaCostos
 from .fallas import FallaInyectada, Fallas
 from .guardian import Guardian
 from .herramientas import CATALOGO, ErrorHerramienta, Herramientas
+from .memoria import Memoria
 from .proveedores import ErrorProveedor, LlamadaHerramienta, Mensaje, Proveedor, RespuestaLLM
 from .seguridad import detectar_injection, retirar_injection
 from .telemetria import instrumentos, tracer
@@ -87,6 +88,7 @@ class Agente:
         costos: TablaCostos,
         fallas: Fallas,
         guardian: Guardian | None = None,
+        memoria: Memoria | None = None,
     ) -> None:
         self.config = config
         self.proveedor = proveedor
@@ -95,6 +97,10 @@ class Agente:
         self.fallas = fallas
         # Elige el proveedor de cada solicitud (presupuesto y SLO). Sin él, siempre el mismo.
         self.guardian = guardian or Guardian(proveedor)
+        # Historial de cada conversacion_id (ver memoria.py).
+        self.memoria = memoria or Memoria(
+            config.historial_max_mensajes, config.historial_ttl_s, config.historial_max_conversaciones
+        )
 
     @staticmethod
     def _etiquetas(proveedor: Proveedor) -> dict[str, str]:
@@ -129,8 +135,13 @@ class Agente:
                     inst.injection.add(1, {"regla": regla, "origen": "usuario"})
                     r.respuesta, r.resultado = RESPUESTA_BLOQUEO, "bloqueada"
                 else:
-                    await self._bucle(mensaje, r, proveedor)
+                    historial = self.memoria.historial(conversacion_id)
+                    span.set_attribute("agente.historial.mensajes", len(historial))
+                    await self._bucle(historial, mensaje, r, proveedor)
                     r.resultado = "ok"
+                    # Los mensajes bloqueados no se guardan: un ataque no entra al contexto
+                    # de los turnos siguientes.
+                    self.memoria.guardar(conversacion_id, mensaje, r.respuesta)
             except ErrorProveedor as error:
                 causa = str(error)
                 span.record_exception(error)
@@ -196,8 +207,8 @@ class Agente:
             extra={"evento": "respuesta", "resultado": r.resultado, "conversacion_id": r.conversacion_id},
         )
 
-    async def _bucle(self, mensaje: str, r: Resultado, proveedor: Proveedor) -> None:
-        mensajes = [Mensaje("usuario", mensaje)]
+    async def _bucle(self, historial: list[Mensaje], mensaje: str, r: Resultado, proveedor: Proveedor) -> None:
+        mensajes = [*historial, Mensaje("usuario", mensaje)]
         for _ in range(self.config.max_pasos):
             respuesta, costo = await self._llamar_modelo(mensajes, proveedor)
             r.pasos += 1
