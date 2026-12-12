@@ -14,7 +14,7 @@ make k8s-estado     # pods, servicios, volúmenes y consumo de RAM/CPU
 make k8s-abajo      # borra el clúster
 ```
 
-Agente en http://127.0.0.1:8010/docs y Grafana en http://127.0.0.1:3000, como con Compose. `make trafico` no sirve aquí (usa la red de Compose); `make k8s-humo` corre 20 s de Locust contra el clúster.
+Consola web en http://127.0.0.1:8030, agente en http://127.0.0.1:8010/docs y Grafana en http://127.0.0.1:3000, como con Compose. `make trafico` no sirve aquí (usa la red de Compose); `make k8s-humo` corre 20 s de Locust contra el clúster.
 
 Todos los comandos usan `kubectl --context k3d-torre`: nunca tocan otro clúster que tengas configurado, y k3d no te cambia el contexto actual.
 
@@ -24,7 +24,7 @@ Todos los comandos usan `kubectl --context k3d-torre`: nunca tocan otro clúster
 deploy/k8s/
 ├── k3d.yaml                  el clúster: 1 nodo, k3s fijado por digest, puertos en 127.0.0.1
 ├── base/                     lo común a cualquier entorno
-│   ├── torre/                namespace "torre": agente y evaluador
+│   ├── torre/                namespace "torre": agente, evaluador y consola web
 │   └── observabilidad/       namespace "observabilidad": otel-lgtm y receptor de alertas
 └── local/                    overlay para k3d: NodePorts y etiqueta :local de las imágenes
 ```
@@ -38,9 +38,10 @@ Los dashboards, las alertas y el script del receptor **no se copian**: `observab
 | Decisión | Por qué |
 |---|---|
 | Dos namespaces | Separan la aplicación de la plataforma y permiten políticas distintas para cada una. |
-| Pod Security `restricted` en `torre` | Kubernetes rechaza cualquier pod que corra como root, pida privilegios o capacidades extra. El agente y el evaluador cumplen: uid 10001, disco de solo lectura, sin capacidades y con seccomp. |
+| Pod Security `restricted` en `torre` | Kubernetes rechaza cualquier pod que corra como root, pida privilegios o capacidades extra. El agente y el evaluador cumplen con uid 10001, y la consola (nginx-unprivileged) con uid 101: disco de solo lectura, sin capacidades y con seccomp. |
 | `baseline` en `observabilidad` | La imagen otel-lgtm corre como root. `baseline` bloquea lo peligroso (privileged, hostPath, hostNetwork) y `warn: restricted` recuerda lo que falta en cada `apply`. |
-| `readOnlyRootFilesystem` | Si alguien compromete el agente, no puede modificar el código ni dejar binarios. Solo `/app/datos` (SQLite) y `/tmp` son escribibles, con volúmenes `emptyDir`. |
+| `readOnlyRootFilesystem` | Si alguien compromete el agente, no puede modificar el código ni dejar binarios. Solo `/app/datos` (SQLite) y `/tmp` son escribibles, con volúmenes `emptyDir`. En la consola, solo `/tmp` y `/etc/nginx/conf.d` (la config que genera envsubst al arrancar). |
+| La consola solo habla con el agente | nginx reenvía cuatro rutas al Service `agente` del mismo namespace (`AGENTE_URL`). Prometheus y Tempo los consulta el agente (`PROMETHEUS_URL`, `TEMPO_URL` en su ConfigMap), con consultas fijas: el navegador nunca llega a la observabilidad. |
 | `automountServiceAccountToken: false` | Ningún pod habla con la API de Kubernetes, así que ninguno recibe un token para hacerlo. |
 | Tres probes en el agente | `startupProbe` le da hasta 60 s para arrancar; `readinessProbe` lo saca del Service si deja de responder (sin reiniciarlo); `livenessProbe` lo reinicia si sigue sin responder 1 minuto. |
 | `requests` y `limits` | `requests` es lo que el scheduler reserva en el nodo; `limits.memory`, el máximo antes de que el kernel mate el proceso (`OOMKilled`). Sin límite de CPU: con límite, Linux frena el proceso aunque el nodo tenga CPU libre (throttling). |

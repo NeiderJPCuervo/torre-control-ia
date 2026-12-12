@@ -15,6 +15,11 @@ FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c68
 # La imagen pasa las plantillas por envsubst al arrancar: AGENTE_URL se puede cambiar
 # sin recompilar (en compose es http://agente:8000; en Kubernetes, el Service).
 ENV AGENTE_URL=http://agente:8000
+# Parches de seguridad de Alpine publicados después de la imagen base (Trivy detiene el
+# release si queda una CRITICAL con arreglo disponible). Luego vuelve al usuario sin privilegios.
+USER root
+RUN apk upgrade --no-cache
+USER 101
 COPY nginx/consola.conf.template /etc/nginx/templates/default.conf.template
 COPY nginx/cabeceras.conf /etc/nginx/snippets/cabeceras.conf
 COPY --from=compilar /app/dist /usr/share/nginx/html

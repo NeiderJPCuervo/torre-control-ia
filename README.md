@@ -229,7 +229,7 @@ make consola-pruebas # lint, tipos y pruebas de la consola (lo mismo que el CI)
 ## Kubernetes
 
 ```bash
-make abajo && make k8s-arriba   # clúster k3d local con la Torre completa
+make abajo && make k8s-arriba   # clúster k3d local con la Torre completa (consola en :8030)
 make k8s-humo                   # la misma prueba de humo, contra el clúster
 ```
 

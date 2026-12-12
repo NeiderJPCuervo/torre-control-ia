@@ -12,3 +12,5 @@ images:
     newTag: local
   - name: torre-control-ia/evaluador
     newTag: local
+  - name: torre-control-ia/consola
+    newTag: local

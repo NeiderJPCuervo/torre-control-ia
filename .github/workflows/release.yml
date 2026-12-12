@@ -82,13 +82,14 @@ jobs:
           )
           docker build "${etiquetas[@]}" -t "${BASE}/agente:${VERSION}" agente
           docker build "${etiquetas[@]}" --build-context agente=agente -t "${BASE}/evaluador:${VERSION}" evaluador
+          docker build "${etiquetas[@]}" -t "${BASE}/consola:${VERSION}" consola
 
       - name: Escanear con Trivy
         env:
           BASE: ${{ steps.nombres.outputs.base }}
           VERSION: ${{ steps.nombres.outputs.version }}
         run: |
-          for servicio in agente evaluador; do
+          for servicio in agente evaluador consola; do
             imagen="${BASE}/${servicio}:${VERSION}"
             # Informe para humanos en el resumen del job: HIGH y CRITICAL con arreglo disponible.
             {
@@ -106,7 +107,7 @@ jobs:
           BASE: ${{ steps.nombres.outputs.base }}
           VERSION: ${{ steps.nombres.outputs.version }}
         run: |
-          for servicio in agente evaluador; do
+          for servicio in agente evaluador consola; do
             syft --quiet "${BASE}/${servicio}:${VERSION}" -o "spdx-json=sbom-${servicio}.spdx.json"
           done
           ls -l sbom-*.spdx.json
@@ -120,7 +121,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for servicio in agente evaluador; do
+          for servicio in agente evaluador consola; do
             docker push --quiet "${BASE}/${servicio}:${VERSION}"
             # El digest (sha256:...) identifica el contenido exacto que se subió.
             digest=$(docker inspect --format '{{index .RepoDigests 0}}' "${BASE}/${servicio}:${VERSION}")
@@ -145,6 +146,14 @@ jobs:
           subject-digest: ${{ steps.publicar.outputs.digest_evaluador }}
           push-to-registry: true
 
+      - name: Atestación de procedencia de la consola
+        if: github.event_name == 'push'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.nombres.outputs.base }}/consola
+          subject-digest: ${{ steps.publicar.outputs.digest_consola }}
+          push-to-registry: true
+
       - name: Cerrar la sesión de GHCR
         if: always() && github.event_name == 'push'
         run: docker logout ghcr.io
@@ -155,6 +164,7 @@ jobs:
           BASE: ${{ steps.nombres.outputs.base }}
           DIGEST_AGENTE: ${{ steps.publicar.outputs.digest_agente }}
           DIGEST_EVALUADOR: ${{ steps.publicar.outputs.digest_evaluador }}
+          DIGEST_CONSOLA: ${{ steps.publicar.outputs.digest_consola }}
         run: |
           # Un overlay temporal sobre deploy/k8s/base que cambia las imágenes locales por
           # las de GHCR, fijadas por digest: lo que se despliega es exactamente lo escaneado.
@@ -172,6 +182,9 @@ jobs:
             - name: torre-control-ia/evaluador
               newName: ${BASE}/evaluador
               digest: ${DIGEST_EVALUADOR}
+            - name: torre-control-ia/consola
+              newName: ${BASE}/consola
+              digest: ${DIGEST_CONSOLA}
           FIN
           kubectl kustomize /tmp/overlay/deploy/k8s > torre-k8s.yaml
           grep -n 'image:' torre-k8s.yaml
@@ -182,7 +195,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
-            sbom-agente.spdx.json sbom-evaluador.spdx.json torre-k8s.yaml
+            sbom-agente.spdx.json sbom-evaluador.spdx.json sbom-consola.spdx.json torre-k8s.yaml
 
       - name: Guardar los SBOM del ensayo
         if: github.event_name != 'push'
