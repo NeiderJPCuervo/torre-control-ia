@@ -201,6 +201,27 @@ code { font-family: var(--mono); font-size: 12px; background: var(--superficie-2
 }
 .composer input::placeholder { color: #6b7785; }
 
+/* Solo en el demo (GitHub Pages) */
+.aviso-demo {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px;
+  padding: 14px 20px; border: 1px solid var(--alerta-borde); border-radius: var(--radio);
+  background: var(--alerta-fondo); color: var(--texto); font-size: 14px;
+}
+.aviso-demo p { margin: 0; flex: 1 1 480px; }
+.aviso-demo strong { color: var(--alerta); }
+.galeria .panel-cabecera h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.galeria-capturas {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; padding: 16px 20px 20px;
+}
+.galeria figure { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.galeria img {
+  display: block; width: 100%; height: 220px; object-fit: cover; object-position: top;
+  border: 1px solid var(--borde); border-radius: var(--radio-sm);
+}
+.galeria a:hover img { border-color: var(--acento); }
+.galeria figcaption { color: var(--tenue); font-size: 13px; }
+.galeria figcaption strong { color: var(--texto); font-weight: 600; }
+
 @media (max-width: 640px) {
   .encabezado, .contenido { padding-inline: 14px; }
   .contenido { padding-block: 14px; }

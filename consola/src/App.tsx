@@ -3,6 +3,9 @@ import { Cascada } from "./componentes/Cascada";
 import { Chat } from "./componentes/Chat";
 import { Encabezado } from "./componentes/Encabezado";
 import { Kpis } from "./componentes/Kpis";
+import { MODO_DEMO } from "./config";
+import { AvisoDemo, GaleriaGrafana } from "./demo/Demo";
+import { GRABACION } from "./demo/api-demo";
 import { Gasto, Guardian, Presupuesto } from "./componentes/Paneles";
 import { useResumen, useSalud } from "./useSondeo";
 
@@ -25,6 +28,7 @@ export default function App() {
     <div className="app">
       <Encabezado salud={salud} llave={llave} onLlave={guardarLlave} />
       <main className="contenido">
+        {MODO_DEMO && <AvisoDemo grabado={GRABACION.grabado} />}
         <Kpis resumen={resumen} />
         <div className="principal">
           <Chat llave={llave} onTraza={setTraza} trazaSeleccionada={traza} />
@@ -35,6 +39,7 @@ export default function App() {
           </aside>
         </div>
         <Cascada key={traza ?? "vacia"} traceId={traza} />
+        {MODO_DEMO && <GaleriaGrafana />}
       </main>
     </div>
   );

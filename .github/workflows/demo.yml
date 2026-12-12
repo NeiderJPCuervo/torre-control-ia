@@ -1,0 +1,63 @@
+name: Demo en GitHub Pages
+
+# Publica la consola en modo demo (datos grabados, sin servidor) en GitHub Pages.
+# Solo publica si la variable del repositorio PUBLICAR_DEMO vale "true": así no falla
+# mientras Pages no esté activado. Ver docs/demo.md.
+on:
+  push:
+    branches: [main]
+    paths:
+      - consola/**
+      - docs/img/**
+      - .github/workflows/demo.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Un despliegue a la vez, y sin cancelar uno que ya empezó.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  compilar:
+    name: Compilar el demo
+    if: vars.PUBLICAR_DEMO == 'true'
+    runs-on: ubuntu-24.04
+    # La misma imagen de Node (por digest) que el CI y el Dockerfile de la consola.
+    container:
+      image: node:25-alpine@sha256:bdf2cca6fe3dabd014ea60163eca3f0f7015fbd5c7ee1b0e9ccb4ced6eb02ef4
+    defaults:
+      run:
+        working-directory: consola
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Instalar dependencias (exactas, de package-lock.json)
+        run: npm ci --no-audit --no-fund
+      - name: Compilar la consola en modo demo
+        run: npm run build:demo
+      # upload-pages-artifact usa opciones de GNU tar que el tar de busybox (Alpine) no tiene.
+      - name: Instalar GNU tar
+        run: apk add --no-cache tar
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: consola/dist-demo
+
+  publicar:
+    name: Publicar en GitHub Pages
+    needs: compilar
+    runs-on: ubuntu-24.04
+    # Solo este job puede publicar en Pages (y pedir el token OIDC que eso exige).
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - id: despliegue
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

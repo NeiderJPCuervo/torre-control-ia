@@ -22,6 +22,8 @@ navegador ──► nginx (consola, :8030) ──► /api/chat, /api/salud ─�
 | Verla con todo el stack | `make arriba` | http://127.0.0.1:8030 |
 | Desarrollar con recarga en vivo | `make arriba` y luego `make consola` | http://127.0.0.1:5173 |
 | Lint, tipos y pruebas | `make consola-pruebas` | lo mismo que el CI |
+| Verla con datos grabados, sin agente ni Docker | `make demo` | http://127.0.0.1:5173 |
+| Compilar el demo para GitHub Pages | `npm run build:demo` | `dist-demo/` |
 
 `make consola` necesita Node 22 o más nuevo. Vite reenvía `/api` al agente en `127.0.0.1:8010` (cámbialo con `AGENTE_URL`).
 
@@ -45,6 +47,7 @@ src/
   formato.ts         costo, latencia, tokens y el enlace a la traza en Grafana Explore
   useSondeo.ts       consulta /salud y /resumen cada 10 s (lo que tarda en exportarse la telemetría)
   componentes/       Encabezado, Kpis, Paneles (presupuesto, guardián, gasto), Chat, Mensaje y Cascada
+  demo/              modo demo: fetch con datos grabados (grabacion.json), aviso y capturas de Grafana (docs/demo.md)
   *.test.ts(x)       pruebas con Vitest y Testing Library
 nginx/               plantilla del servidor y cabeceras de seguridad
 ```

@@ -38,6 +38,12 @@ consola: ## Consola web con recarga en vivo (Vite) contra el agente de make arri
 consola-pruebas: ## Lint, tipos y pruebas de la consola web (lo mismo que el CI)
 	cd consola && npm ci --no-audit --no-fund && npm run verificar
 
+demo: ## La consola en modo demo (datos grabados, sin agente) en http://127.0.0.1:5173
+	cd consola && npm ci --no-audit --no-fund && npm run dev:demo
+
+grabar-demo: ## Graba respuestas, trazas y paneles del stack para el demo (ver docs/demo.md)
+	python3 scripts/grabar_demo.py
+
 arriba: ## Levanta agente + observabilidad + consola web
 	PROVEEDOR=$(PROVEEDOR_ACTUAL) docker compose up -d --build --wait
 	@echo "Consola: http://127.0.0.1:8030   Agente: http://127.0.0.1:8010/docs   Grafana: http://127.0.0.1:3000"
@@ -148,4 +154,4 @@ abajo: ## Apaga todo (los datos de observabilidad se conservan)
 limpiar: ## Apaga todo y borra los datos de observabilidad
 	docker compose down -v
 
-.PHONY: ayuda venv pruebas evals dashboards consola consola-pruebas arriba trafico pico ataque locust comparar ollama ollama-apagar claude humo caos lento calma alertas alerta-prueba telegram-chat k8s-arriba k8s-estado k8s-humo k8s-validar k8s-abajo abajo limpiar
+.PHONY: ayuda venv pruebas evals dashboards consola consola-pruebas demo grabar-demo arriba trafico pico ataque locust comparar ollama ollama-apagar claude humo caos lento calma alertas alerta-prueba telegram-chat k8s-arriba k8s-estado k8s-humo k8s-validar k8s-abajo abajo limpiar

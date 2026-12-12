@@ -1,6 +1,6 @@
 import type { RespuestaChat } from "../api";
 import { GRAFANA_URL } from "../config";
-import { costo, enlaceTraza, latencia, tokens } from "../formato";
+import { costo, enlaceTraza, esTraza, latencia, tokens } from "../formato";
 import { Icono } from "./Icono";
 
 export type Mensaje =
@@ -31,6 +31,7 @@ export function Burbuja({ mensaje, onVerTraza, trazaSeleccionada }: Props) {
   }
   const d = mensaje.datos;
   const traza = enlaceTraza(d.trace_id, GRAFANA_URL);
+  const hayTraza = esTraza(d.trace_id);
   const bloqueada = d.resultado === "bloqueada";
   return (
     <div className="respuesta">
@@ -57,7 +58,7 @@ export function Burbuja({ mensaje, onVerTraza, trazaSeleccionada }: Props) {
             </li>
           </>
         )}
-        {traza && onVerTraza && (
+        {hayTraza && onVerTraza && (
           <li>
             <button
               type="button"
