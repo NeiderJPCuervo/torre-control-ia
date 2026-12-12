@@ -10,7 +10,7 @@ from app.costos import Precio, TablaCostos
 from app.datos import asegurar_base, conectar
 from app.herramientas import POLITICAS, ErrorHerramienta, Herramientas
 from app.seguridad import RETIRADO, detectar_injection, retirar_injection
-from app.texto import normalizar, pesos
+from app.texto import normalizar, pesos, raiz
 
 
 def test_costo_por_millon_de_tokens():
@@ -141,6 +141,27 @@ def herramientas(config):
 def test_buscar_producto_ignora_tildes(herramientas):
     productos = herramientas.buscar_producto("flexometro")["productos"]
     assert productos[0]["codigo"] == "HER-004"
+
+
+def test_buscar_producto_prefiere_el_nombre_y_acepta_genero(herramientas):
+    # Lo encontraron las preguntas doradas: "pintura blanca" devolvía primero el bombillo
+    # de "luz blanca" (empate y orden por código). El nombre pesa el doble y "blanca"
+    # coincide con "blanco".
+    productos = herramientas.buscar_producto("pintura blanca")["productos"]
+    assert [p["codigo"] for p in productos] == ["PIN-001"]
+
+
+def test_buscar_producto_devuelve_solo_los_que_mejor_coinciden(herramientas):
+    productos = herramientas.buscar_producto("tubo pvc")["productos"]
+    assert [p["codigo"] for p in productos] == ["PLO-001"]  # el codo PVC solo coincide en "pvc"
+
+
+@pytest.mark.parametrize(
+    ("palabra", "esperada"),
+    [("blancas", "blanc"), ("blanca", "blanc"), ("blanco", "blanc"), ("sifones", "sifon"), ("tubo", "tubo")],
+)
+def test_raiz_quita_plural_y_genero(palabra, esperada):
+    assert raiz(palabra) == esperada
 
 
 def test_productos_por_reponer(herramientas):

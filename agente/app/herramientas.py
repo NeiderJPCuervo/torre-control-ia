@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from .datos import conectar
-from .texto import normalizar, palabras
+from .texto import normalizar, palabras, raiz
 
 CANTIDAD_MAXIMA = 1000  # unidades por pedido
 
@@ -118,7 +118,7 @@ class Herramientas:
     # --- herramientas -----------------------------------------------------
 
     def buscar_producto(self, consulta: str, limite: int = 3) -> dict[str, Any]:
-        terminos = [p for p in palabras(consulta) if len(p) >= 3]
+        terminos = [raiz(p) for p in palabras(consulta) if len(p) >= 3]
         if not terminos:
             raise ErrorHerramienta("la consulta no tiene palabras para buscar")
         with closing(conectar(self._db_ruta)) as conexion:
@@ -126,13 +126,27 @@ class Herramientas:
                 """SELECT p.codigo, p.nombre, p.descripcion, p.precio_venta, c.nombre AS categoria
                    FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id"""
             ).fetchall()
+
+        def coincide(termino: str, texto: str) -> bool:
+            return any(raiz(p).startswith(termino) for p in palabras(texto))
+
+        # Una palabra en el nombre vale el doble que en la descripción o la categoría:
+        # "pintura blanca" es la pintura de vinilo blanco, no el bombillo de "luz blanca".
         puntuados = []
         for fila in filas:
-            texto = set(palabras(f"{fila['nombre']} {fila['descripcion']} {fila['categoria']}"))
-            puntaje = sum(1 for t in terminos if any(p.startswith(t) for p in texto))
+            puntaje = sum(
+                2
+                if coincide(t, fila["nombre"])
+                else 1
+                if coincide(t, f"{fila['descripcion']} {fila['categoria']}")
+                else 0
+                for t in terminos
+            )
             if puntaje:
                 puntuados.append((puntaje, fila))
-        puntuados.sort(key=lambda par: (-par[0], par[1]["codigo"]))
+        # Solo los que mejor coinciden: con "tubo pvc" sale el tubo, no también el codo.
+        mejor = max((puntaje for puntaje, _ in puntuados), default=0)
+        puntuados = sorted((par for par in puntuados if par[0] == mejor), key=lambda par: par[1]["codigo"])
         return {
             "productos": [
                 {

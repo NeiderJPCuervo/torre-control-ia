@@ -16,6 +16,13 @@ pruebas: ## Lint, formato, auditoría del CI, tipos y pruebas con cobertura (lo 
 	cd evaluador && $(CURDIR)/$(VENV)/bin/mypy
 	cd agente && .venv/bin/python -m pytest -q --cov
 	cd evaluador && $(CURDIR)/$(VENV)/bin/python -m pytest -q --cov
+	MYPYPATH=agente $(VENV)/bin/mypy --strict evals/correr.py
+	$(PY) evals/correr.py
+
+# Con PROVEEDOR=ollama (y OLLAMA_URL=http://127.0.0.1:11434) o PROVEEDOR=claude prueba un
+# modelo real; MINIMO=0.8 baja la vara. Con Claude cuesta dinero: el total sale al final.
+evals: ## Preguntas doradas: el agente contra evals/preguntas_doradas.toml (PROVEEDOR, MINIMO)
+	$(PY) evals/correr.py --minimo $${MINIMO:-1}
 
 # Proveedor con el que se recrea el agente: el de la variable PROVEEDOR si la pasas,
 # si no el que el agente ya está usando, y si no está corriendo, el simulado. Así
@@ -135,4 +142,4 @@ abajo: ## Apaga todo (los datos de observabilidad se conservan)
 limpiar: ## Apaga todo y borra los datos de observabilidad
 	docker compose down -v
 
-.PHONY: ayuda venv pruebas dashboards arriba trafico pico ataque locust comparar ollama ollama-apagar claude humo caos lento calma alertas alerta-prueba telegram-chat k8s-arriba k8s-estado k8s-humo k8s-validar k8s-abajo abajo limpiar
+.PHONY: ayuda venv pruebas evals dashboards arriba trafico pico ataque locust comparar ollama ollama-apagar claude humo caos lento calma alertas alerta-prueba telegram-chat k8s-arriba k8s-estado k8s-humo k8s-validar k8s-abajo abajo limpiar
