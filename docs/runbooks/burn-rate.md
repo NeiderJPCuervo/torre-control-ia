@@ -46,7 +46,7 @@ Las dos ventanas existen por una razón. La larga (1 h o 6 h) evita disparar por
 
    `1` es el budget intacto. `0` es el budget agotado. Un número negativo indica que ya se incumplió el SLO del mes.
 
-3. **¿Desde cuándo?** Grafica el burn rate de la ventana corta y busca dónde empezó a subir:
+3. **¿Desde cuándo?** El panel *Burn rate* del dashboard **Guardián y SLO** (al que enlaza la alerta) grafica las ventanas de 5 min, 1 h y 6 h con los umbrales 6 y 14,4 punteados. La anotación *Game day* marca cada reinicio del agente con sus fallas. La consulta de la ventana corta, por si la quieres en Explore:
 
    ```promql
    (sum(rate(agente_solicitudes_total{service_name="agente-ferreteria",resultado="error"}[5m])) or vector(0))

@@ -6,6 +6,7 @@ configMapGenerator:
   - name: grafana-dashboards
     files:
       - dashboards/costos.json
+      - dashboards/guardian-slo.json
       - dashboards/vision-general.json
   - name: grafana-proveedor-dashboards
     files:

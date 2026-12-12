@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -84,3 +86,35 @@ def test_trazas_ok(cliente, monkeypatch):
 
     monkeypatch.setattr(app.state.resumen, "traza", lambda trace_id: {"trace_id": trace_id, "spans": []})
     assert cliente.get("/trazas/" + "ab" * 16).json() == {"trace_id": "ab" * 16, "spans": []}
+
+
+def arranques(caplog) -> list[logging.LogRecord]:
+    return [r for r in caplog.records if getattr(r, "evento", None) == "arranque"]
+
+
+def test_anuncia_el_arranque_sin_fallas(cliente, caplog):
+    # El fixture ya arrancó la app: se vuelve a arrancar con caplog activo.
+    caplog.set_level(logging.INFO, logger="app.main")
+    from app.main import app
+
+    with TestClient(app):
+        pass
+    (registro,) = arranques(caplog)
+    assert registro.getMessage() == "Agente arrancó con simulado; sin fallas inyectadas."
+    assert registro.game_day is False
+
+
+def test_anuncia_el_arranque_del_game_day(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("DB_RUTA", str(tmp_path / "api.db"))
+    monkeypatch.setenv("FALLA_HERRAMIENTA", "0.3")
+    monkeypatch.setenv("FALLA_LLM", "0.05")
+    monkeypatch.setenv("LATENCIA_FACTOR", "3")
+    caplog.set_level(logging.INFO, logger="app.main")
+    from app.main import app
+
+    with TestClient(app):
+        pass
+    (registro,) = arranques(caplog)
+    assert registro.getMessage().endswith("fallas: herramientas 30%, modelo 5%, latencia x3.")
+    assert registro.game_day is True
+    assert registro.falla_herramienta == 0.3
