@@ -126,7 +126,8 @@ jobs:
             digest=$(docker inspect --format '{{index .RepoDigests 0}}' "${BASE}/${servicio}:${VERSION}")
             echo "digest_${servicio}=${digest#*@}" >> "$GITHUB_OUTPUT"
           done
-          docker logout ghcr.io
+          # Sin logout aquí: las atestaciones de abajo usan esta sesión para subir su firma
+          # a GHCR (push-to-registry). La v0.1.0 falló la primera vez por cerrarla antes.
 
       - name: Atestación de procedencia del agente
         if: github.event_name == 'push'
@@ -143,6 +144,10 @@ jobs:
           subject-name: ${{ steps.nombres.outputs.base }}/evaluador
           subject-digest: ${{ steps.publicar.outputs.digest_evaluador }}
           push-to-registry: true
+
+      - name: Cerrar la sesión de GHCR
+        if: always() && github.event_name == 'push'
+        run: docker logout ghcr.io
 
       - name: Manifiestos de Kubernetes con las imágenes por digest
         if: github.event_name == 'push'
