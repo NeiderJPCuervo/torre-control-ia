@@ -14,6 +14,10 @@ El agente de ejemplo es el asistente de una ferretería de Medellín: consulta p
 
 ## En imágenes
 
+[![Consola web: chat con el agente y la telemetría de cada respuesta](docs/img/consola.png)](docs/img/consola.png)
+
+*La consola web: cada respuesta muestra sus herramientas, tokens, costo, latencia y un enlace a su traza. El intento de prompt injection se bloquea antes de llegar al modelo.*
+
 | Visión general: señales doradas, SLO y calidad | Una conversación en Tempo: cada paso del agente |
 |---|---|
 | [![Dashboard de visión general](docs/img/vision-general.png)](docs/img/vision-general.png) | [![Traza de una conversación con una herramienta en rojo](docs/img/traza.png)](docs/img/traza.png) |
@@ -33,6 +37,7 @@ docker compose --profile trafico run --rm --no-deps trafico  # 2 minutos de carg
 
 | Qué | Dónde |
 |---|---|
+| Consola web (chat con telemetría) | http://127.0.0.1:8030 |
 | API del agente (Swagger) | http://127.0.0.1:8010/docs |
 | Grafana | http://127.0.0.1:3000 → Dashboards → *Torre de Control IA* |
 | Prometheus | http://127.0.0.1:9090 |
@@ -46,6 +51,8 @@ curl -s -X POST http://127.0.0.1:8010/chat -H 'Content-Type: application/json' \
 ```
 
 La respuesta incluye las herramientas usadas, los tokens, el costo y el `trace_id`, que puedes buscar en Grafana → Explore → Tempo.
+
+O abre la **consola web** en http://127.0.0.1:8030: cada respuesta del chat muestra esas mismas cifras y un botón *Ver traza* que abre su árbol de spans en Grafana. Ver [consola/README.md](consola/README.md).
 
 El agente recuerda la conversación si le mandas el mismo `conversacion_id` (la respuesta trae uno si no lo envías):
 
@@ -184,6 +191,8 @@ make humo        # prueba de punta a punta con el stack arriba
 make k8s-validar # valida los manifiestos de Kubernetes con kubeconform
 make evals       # 23 preguntas doradas contra el agente (también con PROVEEDOR=ollama o claude)
 make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.py
+make consola     # consola web con recarga en vivo en http://127.0.0.1:5173 (necesita Node 22+)
+make consola-pruebas # lint, tipos y pruebas de la consola (lo mismo que el CI)
 ```
 
 | Variable | Por defecto | Para qué |
@@ -211,6 +220,7 @@ make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.
 | `HISTORIAL_TTL_S`, `HISTORIAL_MAX_CONVERSACIONES` | `1800`, `1000` | Cuándo se olvida una conversación quieta y cuántas caben en RAM |
 | `AGENTE_PUERTO` | `8010` | Puerto del agente en tu equipo |
 | `RECEPTOR_PUERTO` | `8020` | Puerto del receptor de alertas en tu equipo |
+| `CONSOLA_PUERTO` | `8030` | Puerto de la consola web en tu equipo |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | vacías | Alertas por Telegram (solo en `.env`) |
 
 ## Kubernetes

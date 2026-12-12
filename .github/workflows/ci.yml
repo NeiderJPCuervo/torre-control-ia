@@ -66,6 +66,31 @@ jobs:
           echo "### Cobertura del evaluador" >> "$GITHUB_STEP_SUMMARY"
           pytest -q --cov --cov-report=term --cov-report=markdown-append:"$GITHUB_STEP_SUMMARY"
 
+  consola:
+    name: Consola web (lint, tipos y pruebas)
+    runs-on: ubuntu-24.04
+    # La misma imagen de Node (por digest) que compila la consola en su Dockerfile:
+    # sin acciones extra y con la misma versión en el CI y en la imagen.
+    container:
+      image: node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4
+    defaults:
+      run:
+        working-directory: consola
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Instalar dependencias (exactas, de package-lock.json)
+        run: npm ci --no-audit --no-fund
+      - name: Firmas del registro de npm y vulnerabilidades conocidas
+        run: |
+          npm audit signatures
+          npm audit --audit-level=high
+      - name: Lint (ESLint), tipos (TypeScript estricto) y pruebas (Vitest)
+        run: npm run verificar
+      - name: Compilar
+        run: npm run build
+
   humo:
     name: Prueba de humo con Docker Compose
     needs: calidad
