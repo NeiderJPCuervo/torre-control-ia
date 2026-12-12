@@ -16,7 +16,7 @@ El agente de ejemplo es el asistente de una ferretería de Medellín: consulta p
 
 [![Consola web: chat con el agente y la telemetría de cada respuesta](docs/img/consola.png)](docs/img/consola.png)
 
-*La consola web: cada respuesta muestra sus herramientas, tokens, costo, latencia y un enlace a su traza. El intento de prompt injection se bloquea antes de llegar al modelo.*
+*La consola web: señales doradas en vivo, presupuesto de error, guardián y gasto. Cada respuesta del chat muestra sus herramientas, tokens, costo y latencia, y abajo se dibuja la cascada de su traza. El intento de prompt injection se bloquea antes de llegar al modelo.*
 
 | Visión general: señales doradas, SLO y calidad | Una conversación en Tempo: cada paso del agente |
 |---|---|
@@ -52,7 +52,7 @@ curl -s -X POST http://127.0.0.1:8010/chat -H 'Content-Type: application/json' \
 
 La respuesta incluye las herramientas usadas, los tokens, el costo y el `trace_id`, que puedes buscar en Grafana → Explore → Tempo.
 
-O abre la **consola web** en http://127.0.0.1:8030: cada respuesta del chat muestra esas mismas cifras y un botón *Ver traza* que abre su árbol de spans en Grafana. Ver [consola/README.md](consola/README.md).
+O abre la **consola web** en http://127.0.0.1:8030: arriba, las señales doradas de los últimos 30 minutos; a la derecha, el presupuesto de error, el guardián y el gasto; en el chat, las cifras de cada respuesta, y abajo, la cascada de su traza (con un botón para abrirla en Grafana). Ver [consola/README.md](consola/README.md).
 
 El agente recuerda la conversación si le mandas el mismo `conversacion_id` (la respuesta trae uno si no lo envías):
 
@@ -138,6 +138,7 @@ Dos cosas que deja ver: la alerta tarda 6 minutos porque espera a que el problem
 ```mermaid
 flowchart LR
     U([Usuarios · Locust]) -->|POST /chat| A
+    W([Consola web<br/>React · nginx]) -->|/chat · /salud<br/>/resumen · /trazas| A
     subgraph A[agente · FastAPI]
         direction TB
         S[Detector de<br/>prompt injection] --> L[Bucle del agente]
@@ -145,6 +146,7 @@ flowchart LR
         L --> H[Herramientas<br/>SQLite]
     end
     A -->|OTLP: trazas,<br/>métricas y logs| C[OTel Collector]
+    A -.->|consultas fijas<br/>para la consola| PR
     C --> PR[(Prometheus)] & T[(Tempo)] & LK[(Loki)]
     PR & T & LK --> G[Grafana<br/>dashboards y alertas como código]
     LK -->|respuestas| E[Evaluador<br/>de calidad]
@@ -221,6 +223,7 @@ make consola-pruebas # lint, tipos y pruebas de la consola (lo mismo que el CI)
 | `AGENTE_PUERTO` | `8010` | Puerto del agente en tu equipo |
 | `RECEPTOR_PUERTO` | `8020` | Puerto del receptor de alertas en tu equipo |
 | `CONSOLA_PUERTO` | `8030` | Puerto de la consola web en tu equipo |
+| `PROMETHEUS_URL`, `TEMPO_URL` | vacías (en `compose.yaml`, las de `observabilidad`) | De dónde saca el agente los paneles de la consola (`/resumen`) y sus cascadas (`/trazas`). Vacías = la consola muestra solo el chat |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | vacías | Alertas por Telegram (solo en `.env`) |
 
 ## Kubernetes

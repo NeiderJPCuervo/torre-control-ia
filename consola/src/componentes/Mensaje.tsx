@@ -11,7 +11,14 @@ export type Mensaje =
 /** Un mensaje antes de recibir su id (Omit distribuido sobre cada variante). */
 export type MensajeNuevo = Mensaje extends infer M ? (M extends Mensaje ? Omit<M, "id"> : never) : never;
 
-export function Burbuja({ mensaje }: { mensaje: Mensaje }) {
+interface Props {
+  mensaje: Mensaje;
+  /** Si viene, "Ver traza" muestra la cascada en la consola; si no, abre Grafana. */
+  onVerTraza?: (traceId: string) => void;
+  trazaSeleccionada?: string;
+}
+
+export function Burbuja({ mensaje, onVerTraza, trazaSeleccionada }: Props) {
   if (mensaje.autor === "persona") {
     return <div className="burbuja burbuja-persona">{mensaje.texto}</div>;
   }
@@ -50,7 +57,19 @@ export function Burbuja({ mensaje }: { mensaje: Mensaje }) {
             </li>
           </>
         )}
-        {traza && (
+        {traza && onVerTraza && (
+          <li>
+            <button
+              type="button"
+              className="chip chip-enlace"
+              aria-pressed={trazaSeleccionada === d.trace_id}
+              onClick={() => onVerTraza(d.trace_id)}
+            >
+              <Icono nombre="traza" tamano={14} /> Ver traza
+            </button>
+          </li>
+        )}
+        {traza && !onVerTraza && (
           <li>
             <a className="chip chip-enlace" href={traza} target="_blank" rel="noreferrer">
               <Icono nombre="traza" tamano={14} /> Ver traza

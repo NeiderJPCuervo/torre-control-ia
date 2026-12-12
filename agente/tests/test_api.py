@@ -52,3 +52,35 @@ def test_falla_del_modelo_es_503(tmp_path, monkeypatch):
 
     with TestClient(app) as cliente:
         assert cliente.post("/chat", json={"mensaje": "hola"}).status_code == 503
+
+
+def test_resumen_sin_prometheus(cliente):
+    respuesta = cliente.get("/resumen")
+    assert respuesta.status_code == 200
+    assert respuesta.json() == {"disponible": False, "motivo": "PROMETHEUS_URL está vacía."}
+
+
+def test_trazas_valida_el_id(cliente):
+    assert cliente.get("/trazas/no-es-un-id").status_code == 422
+
+
+def test_trazas_sin_tempo(cliente):
+    respuesta = cliente.get("/trazas/" + "ab" * 16)
+    assert respuesta.status_code == 503
+    assert "Tempo" in respuesta.json()["detail"]
+
+
+def test_trazas_que_aun_no_llega(cliente, monkeypatch):
+    from app.main import app
+
+    monkeypatch.setattr(app.state.resumen, "traza", lambda trace_id: None)
+    respuesta = cliente.get("/trazas/" + "ab" * 16)
+    assert respuesta.status_code == 404
+    assert "10 s" in respuesta.json()["detail"]
+
+
+def test_trazas_ok(cliente, monkeypatch):
+    from app.main import app
+
+    monkeypatch.setattr(app.state.resumen, "traza", lambda trace_id: {"trace_id": trace_id, "spans": []})
+    assert cliente.get("/trazas/" + "ab" * 16).json() == {"trace_id": "ab" * 16, "spans": []}

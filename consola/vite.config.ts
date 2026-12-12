@@ -13,6 +13,8 @@ export default defineConfig({
     proxy: {
       "/api/chat": { target: agente, rewrite: () => "/chat" },
       "/api/salud": { target: agente, rewrite: () => "/salud" },
+      "/api/resumen": { target: agente, rewrite: () => "/resumen" },
+      "/api/trazas": { target: agente, rewrite: (ruta) => ruta.replace(/^\/api/, "") },
     },
   },
   test: {

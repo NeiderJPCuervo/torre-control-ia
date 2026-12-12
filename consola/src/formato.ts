@@ -1,11 +1,13 @@
 // Formatos para mostrar números de la telemetría de forma legible.
 
-const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumSignificantDigits: 2 });
+// Centavos de dólar: dos cifras significativas ($0.0052). Dólares: con centavos ($1.89, $1,361.53).
+const centavos = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumSignificantDigits: 2 });
+const dolares = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 
 export function costo(valor: number): string {
   if (valor === 0) return "$0";
   if (valor < 0.0001) return "< $0.0001";
-  return usd.format(valor);
+  return valor < 1 ? centavos.format(valor) : dolares.format(valor);
 }
 
 export function latencia(segundos: number): string {
@@ -27,4 +29,8 @@ export function enlaceTraza(traceId: string, grafana: string): string | null {
     },
   };
   return `${grafana.replace(/\/$/, "")}/explore?schemaVersion=1&panes=${encodeURIComponent(JSON.stringify(paneles))}`;
+}
+
+export function porcentaje(valor: number, decimales = 1): string {
+  return `${(valor * 100).toFixed(decimales)} %`;
 }

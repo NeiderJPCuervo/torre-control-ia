@@ -82,6 +82,10 @@ class Config:
     historial_max_mensajes: int = 10
     historial_ttl_s: float = 1800.0
     historial_max_conversaciones: int = 1000
+    # De dónde saca la consola web sus KPIs (/resumen) y sus cascadas (/trazas). Vacías =
+    # la consola muestra el chat sin paneles.
+    prometheus_url: str = ""
+    tempo_url: str = ""
 
     @classmethod
     def desde_entorno(cls) -> Config:
@@ -115,4 +119,6 @@ class Config:
             historial_ttl_s=_float("HISTORIAL_TTL_S", cls.historial_ttl_s),
             historial_max_conversaciones=_int("HISTORIAL_MAX_CONVERSACIONES", cls.historial_max_conversaciones)
             or cls.historial_max_conversaciones,
+            prometheus_url=os.getenv("PROMETHEUS_URL", cls.prometheus_url).strip(),
+            tempo_url=os.getenv("TEMPO_URL", cls.tempo_url).strip(),
         )

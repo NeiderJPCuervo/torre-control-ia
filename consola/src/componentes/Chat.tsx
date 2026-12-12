@@ -5,7 +5,14 @@ import { Icono } from "./Icono";
 import { Burbuja, type Mensaje, type MensajeNuevo } from "./Mensaje";
 
 
-export function Chat({ llave }: { llave: string }) {
+interface Props {
+  llave: string;
+  /** Se llama con cada respuesta nueva y al pulsar "Ver traza". */
+  onTraza?: (traceId: string) => void;
+  trazaSeleccionada?: string;
+}
+
+export function Chat({ llave, onTraza, trazaSeleccionada }: Props) {
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [texto, setTexto] = useState("");
   const [esperando, setEsperando] = useState(false);
@@ -30,6 +37,7 @@ export function Chat({ llave }: { llave: string }) {
       const datos = await enviarMensaje(limpio, { conversacionId, llave });
       setConversacionId(datos.conversacion_id);
       agregar({ autor: "agente", datos });
+      onTraza?.(datos.trace_id);
     } catch (error) {
       const texto = error instanceof ErrorApi ? error.message : "Algo salió mal. Revisa la consola del navegador.";
       agregar({ autor: "sistema", texto });
@@ -77,7 +85,7 @@ export function Chat({ llave }: { llave: string }) {
           </div>
         )}
         {mensajes.map((m) => (
-          <Burbuja key={m.id} mensaje={m} />
+          <Burbuja key={m.id} mensaje={m} onVerTraza={onTraza} trazaSeleccionada={trazaSeleccionada} />
         ))}
         {esperando && (
           <div className="pensando" role="status">

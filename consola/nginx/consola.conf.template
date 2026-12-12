@@ -1,4 +1,5 @@
-# Sirve la consola y reenvía al agente SOLO dos rutas: /api/chat y /api/salud.
+# Sirve la consola y reenvía al agente SOLO cuatro rutas: /api/chat, /api/salud,
+# /api/resumen y /api/trazas/<id>.
 # /metrics, /docs y el resto del agente no quedan expuestos a través de la consola.
 server {
     listen 8080;
@@ -27,6 +28,22 @@ server {
     location = /api/salud {
         limit_except GET { deny all; }
         proxy_pass ${AGENTE_URL}/salud;
+        include /etc/nginx/snippets/cabeceras.conf;
+    }
+
+    # Paneles en vivo: KPIs, SLO y gasto (Prometheus) y la cascada de una traza (Tempo).
+    location = /api/resumen {
+        limit_except GET { deny all; }
+        proxy_pass ${AGENTE_URL}/resumen;
+        include /etc/nginx/snippets/cabeceras.conf;
+    }
+
+    location ~ "^/api/trazas/[0-9a-f]{32}$" {
+        limit_except GET { deny all; }
+        # rewrite y proxy_pass sin ruta: así el destino no lleva variables y nginx no
+        # necesita un resolver de DNS en tiempo de ejecución.
+        rewrite ^/api(/trazas/.*)$ $1 break;
+        proxy_pass ${AGENTE_URL};
         include /etc/nginx/snippets/cabeceras.conf;
     }
 

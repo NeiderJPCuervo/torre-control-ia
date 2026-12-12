@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { enviarMensaje, ErrorApi, leerSalud } from "./api";
+import { enviarMensaje, ErrorApi, leerResumen, leerSalud, leerTraza } from "./api";
 import { respuestaDeEjemplo, respuestaHttp } from "./pruebas/datos";
 
 describe("enviarMensaje", () => {
@@ -61,5 +61,23 @@ describe("leerSalud", () => {
   it("falla si el agente no responde 200", async () => {
     const pedir = vi.fn().mockResolvedValue(new Response("", { status: 502 }));
     await expect(leerSalud(pedir)).rejects.toBeInstanceOf(ErrorApi);
+  });
+});
+
+describe("leerResumen y leerTraza", () => {
+  it("leerResumen usa /api/resumen", async () => {
+    const pedir = vi.fn().mockResolvedValue(respuestaHttp(200, { disponible: false, motivo: "x" }));
+    await expect(leerResumen(pedir)).resolves.toEqual({ disponible: false, motivo: "x" });
+    expect(pedir).toHaveBeenCalledWith("/api/resumen");
+  });
+
+  it("leerResumen falla con un código distinto de 200", async () => {
+    await expect(leerResumen(vi.fn().mockResolvedValue(new Response("", { status: 500 })))).rejects.toBeInstanceOf(ErrorApi);
+  });
+
+  it("leerTraza devuelve null mientras Tempo no la tiene", async () => {
+    const pedir = vi.fn().mockResolvedValue(new Response("", { status: 404 }));
+    await expect(leerTraza("ab".repeat(16), pedir)).resolves.toBeNull();
+    expect(pedir).toHaveBeenCalledWith(`/api/trazas/${"ab".repeat(16)}`);
   });
 });
