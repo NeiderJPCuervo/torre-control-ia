@@ -108,12 +108,12 @@ telegram-chat: ## Muestra tu chat_id de Telegram (lee TELEGRAM_BOT_TOKEN de .env
 # Kubernetes local con k3d (fase 3). Siempre con --context k3d-torre: así nunca toca
 # otro clúster que tengas configurado en kubectl. Ver docs/kubernetes.md.
 K8S := kubectl --context k3d-torre
-K8S_IMAGENES := torre-control-ia/agente:local torre-control-ia/evaluador:local
+K8S_IMAGENES := torre-control-ia/agente:local torre-control-ia/evaluador:local torre-control-ia/consola:local
 
 k8s-arriba: ## Crea el clúster k3d "torre" (si no existe), construye las imágenes y despliega la Torre
 	@docker compose ps -q 2>/dev/null | grep -q . && { echo "Compose está arriba y usa los mismos puertos: corre 'make abajo' primero."; exit 1; } || true
 	k3d cluster list torre >/dev/null 2>&1 || k3d cluster create --config deploy/k8s/k3d.yaml --wait
-	docker compose build agente evaluador
+	docker compose build agente evaluador consola
 	k3d image import --cluster torre $(K8S_IMAGENES)
 	$(K8S) apply -k deploy/k8s/local
 	@# La llave de /chat como Secret (nunca en el repositorio), si definiste AGENTE_LLAVE.
@@ -126,7 +126,7 @@ k8s-arriba: ## Crea el clúster k3d "torre" (si no existe), construye las imáge
 	$(K8S) -n torre rollout restart deployment
 	$(K8S) -n torre rollout status deployment --timeout=180s
 	$(K8S) -n observabilidad rollout status deployment --timeout=300s
-	@echo "Agente: http://127.0.0.1:8010/docs   Grafana: http://127.0.0.1:3000"
+	@echo "Consola: http://127.0.0.1:8030   Agente: http://127.0.0.1:8010/docs   Grafana: http://127.0.0.1:3000"
 
 k8s-estado: ## Pods, servicios y consumo de recursos del clúster
 	$(K8S) get pods,svc,pvc -n torre -o wide

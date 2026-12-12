@@ -45,24 +45,21 @@ trace_id=$(echo "$respuesta" | sed -E 's/.*"trace_id":"([0-9a-f]{32})".*/\1/')
 curl -sf "$AGENTE/metrics" | grep -q '^agente_solicitudes_total' && ok "/metrics expone métricas" \
   || falla "/metrics sin agente_solicitudes_total"
 
-# La consola web todavía no está en Kubernetes: solo se prueba con compose.
-if [[ ${HUMO_ENTORNO:-compose} == compose ]]; then
-  echo "Consola"
-  curl -sfI "$CONSOLA/" | grep -qi "^content-security-policy: default-src 'self'" \
-    && ok "sirve la página con su política de seguridad (CSP)" || falla "la consola no responde en $CONSOLA"
-  curl -sf "$CONSOLA/api/salud" | grep -q '"estado":"ok"' && ok "/api/salud llega al agente" \
-    || falla "nginx no reenvía /api/salud"
-  curl -sf -X POST "$CONSOLA/api/chat" -H 'Content-Type: application/json' -H "Authorization: Bearer $LLAVE" \
-    -d '{"mensaje":"¿Hay taladro percutor?"}' | grep -q '"consultar_stock"' && ok "/api/chat llega al agente" \
-    || falla "nginx no reenvía /api/chat"
-  hay_resumen() { curl -sf "$CONSOLA/api/resumen" | grep -q '"disponible":true'; }
-  esperar "/api/resumen trae los KPIs desde Prometheus" hay_resumen
-  hay_cascada() { curl -sf "$CONSOLA/api/trazas/$trace_id" | grep -q '"tipo":"herramienta"'; }
-  esperar "/api/trazas arma la cascada de la traza desde Tempo" hay_cascada
-  estado=$(curl -s -o /dev/null -w '%{http_code}' "$CONSOLA/api/metrics")
-  [[ $estado == 404 ]] && ok "el resto del agente no queda expuesto (/api/metrics: 404)" \
-    || falla "/api/metrics respondió $estado"
-fi
+echo "Consola"
+curl -sfI "$CONSOLA/" | grep -qi "^content-security-policy: default-src 'self'" \
+  && ok "sirve la página con su política de seguridad (CSP)" || falla "la consola no responde en $CONSOLA"
+curl -sf "$CONSOLA/api/salud" | grep -q '"estado":"ok"' && ok "/api/salud llega al agente" \
+  || falla "nginx no reenvía /api/salud"
+curl -sf -X POST "$CONSOLA/api/chat" -H 'Content-Type: application/json' -H "Authorization: Bearer $LLAVE" \
+  -d '{"mensaje":"¿Hay taladro percutor?"}' | grep -q '"consultar_stock"' && ok "/api/chat llega al agente" \
+  || falla "nginx no reenvía /api/chat"
+hay_resumen() { curl -sf "$CONSOLA/api/resumen" | grep -q '"disponible":true'; }
+esperar "/api/resumen trae los KPIs desde Prometheus" hay_resumen
+hay_cascada() { curl -sf "$CONSOLA/api/trazas/$trace_id" | grep -q '"tipo":"herramienta"'; }
+esperar "/api/trazas arma la cascada de la traza desde Tempo" hay_cascada
+estado=$(curl -s -o /dev/null -w '%{http_code}' "$CONSOLA/api/metrics")
+[[ $estado == 404 ]] && ok "el resto del agente no queda expuesto (/api/metrics: 404)" \
+  || falla "/api/metrics respondió $estado"
 
 echo "Telemetría"
 hay_metrica() {

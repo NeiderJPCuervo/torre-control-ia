@@ -50,6 +50,7 @@ spec:
             - { name: otlp-http, containerPort: 4318 }
             - { name: prometheus, containerPort: 9090 }
             - { name: loki, containerPort: 3100 }
+            - { name: tempo, containerPort: 3200 }
           # Lo mismo que el healthcheck de compose: el collector ya recibe datos y Grafana responde.
           startupProbe:
             exec:
@@ -108,4 +109,5 @@ spec:
     - { name: otlp-grpc, port: 4317, targetPort: otlp-grpc }
     - { name: otlp-http, port: 4318, targetPort: otlp-http }
     - { name: prometheus, port: 9090, targetPort: prometheus }
+    - { name: tempo, port: 3200, targetPort: tempo } # la cascada de la consola (/trazas)
     - { name: loki, port: 3100, targetPort: loki }

@@ -6,6 +6,7 @@ resources:
   - namespace.yaml
   - agente.yaml
   - evaluador.yaml
+  - consola.yaml
 configMapGenerator:
   # Configuración del agente (12-factor): la misma imagen, distinto comportamiento
   # por entorno. Kustomize agrega un hash al nombre, así que cambiar un valor crea un
@@ -20,6 +21,9 @@ configMapGenerator:
       # Igual que en compose.yaml: el evaluador necesita el texto (ver docs/aprendizaje.md).
       - OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true
       - GASTO_RUTA=/app/gasto/gasto.db
+      # Para los paneles de la consola (/resumen y /trazas): consultas fijas, de solo lectura.
+      - PROMETHEUS_URL=http://observabilidad.observabilidad:9090
+      - TEMPO_URL=http://observabilidad.observabilidad:3200
   - name: evaluador
     literals:
       - LOKI_URL=http://observabilidad.observabilidad:3100

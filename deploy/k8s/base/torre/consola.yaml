@@ -1,0 +1,78 @@
+# Consola web: nginx sin privilegios que sirve la app de React y reenvía al agente
+# solo /api/chat, /api/salud, /api/resumen y /api/trazas/<id> (ver consola/nginx/).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: consola
+  labels:
+    app.kubernetes.io/name: consola
+spec:
+  # Sin estado (archivos estáticos): se puede escalar sin más.
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: consola
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: consola
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        # El usuario "nginx" de la imagen nginx-unprivileged (uid 101).
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: consola
+          image: torre-control-ia/consola
+          env:
+            # El Service del agente en el mismo namespace. nginx lo lee al arrancar (envsubst).
+            - name: AGENTE_URL
+              value: http://agente:8000
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /salud-consola, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /salud-consola, port: http }
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            # Con el disco de solo lectura, nginx solo escribe aquí: su caché y su pid
+            # (/tmp) y la config que genera envsubst al arrancar (conf.d).
+            - name: tmp
+              mountPath: /tmp
+            - name: conf
+              mountPath: /etc/nginx/conf.d
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: conf
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: consola
+  labels:
+    app.kubernetes.io/name: consola
+spec:
+  selector:
+    app.kubernetes.io/name: consola
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

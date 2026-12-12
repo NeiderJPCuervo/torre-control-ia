@@ -13,6 +13,8 @@ image: rancher/k3s:v1.35.5-k3s1@sha256:2074403abe1bded11ef3dde09d457e13be8e0b64c
 ports:
   - port: 127.0.0.1:8010:30010 # agente
     nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:8030:30030 # consola web
+    nodeFilters: [loadbalancer]
   - port: 127.0.0.1:3000:30300 # Grafana
     nodeFilters: [loadbalancer]
   - port: 127.0.0.1:9090:30090 # Prometheus
