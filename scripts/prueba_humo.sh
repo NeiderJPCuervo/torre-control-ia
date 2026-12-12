@@ -55,6 +55,10 @@ if [[ ${HUMO_ENTORNO:-compose} == compose ]]; then
   curl -sf -X POST "$CONSOLA/api/chat" -H 'Content-Type: application/json' -H "Authorization: Bearer $LLAVE" \
     -d '{"mensaje":"¿Hay taladro percutor?"}' | grep -q '"consultar_stock"' && ok "/api/chat llega al agente" \
     || falla "nginx no reenvía /api/chat"
+  hay_resumen() { curl -sf "$CONSOLA/api/resumen" | grep -q '"disponible":true'; }
+  esperar "/api/resumen trae los KPIs desde Prometheus" hay_resumen
+  hay_cascada() { curl -sf "$CONSOLA/api/trazas/$trace_id" | grep -q '"tipo":"herramienta"'; }
+  esperar "/api/trazas arma la cascada de la traza desde Tempo" hay_cascada
   estado=$(curl -s -o /dev/null -w '%{http_code}' "$CONSOLA/api/metrics")
   [[ $estado == 404 ]] && ok "el resto del agente no queda expuesto (/api/metrics: 404)" \
     || falla "/api/metrics respondió $estado"

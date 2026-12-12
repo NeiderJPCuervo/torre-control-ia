@@ -23,6 +23,42 @@ export interface Salud {
   tope?: { gasto_hoy_usd: number; limite_usd: number; superado: boolean };
 }
 
+export type NombreSerie = "solicitudes_min" | "tasa_error" | "latencia_p95_s" | "calidad" | "injection_min";
+
+export type Resumen =
+  | { disponible: false; motivo: string }
+  | {
+      disponible: true;
+      ventana_min: number;
+      inicio: number;
+      paso_s: number;
+      series: Record<NombreSerie, (number | null)[]>;
+      actual: Record<NombreSerie, number | null>;
+      slo: {
+        objetivo: number;
+        disponibilidad: number | null;
+        presupuesto_restante: number | null;
+        burn_rate_1h: number | null;
+      };
+      injection_rango: number | null;
+      gasto: { rango_usd: number | null; por_solicitud_usd: number | null; proyeccion_mes_usd: number | null };
+    };
+
+export interface SpanCascada {
+  nombre: string;
+  tipo: "http" | "agente" | "modelo" | "herramienta";
+  profundidad: number;
+  inicio_ms: number;
+  duracion_ms: number;
+  error: boolean;
+}
+
+export interface Traza {
+  trace_id: string;
+  duracion_ms: number;
+  spans: SpanCascada[];
+}
+
 /** Un error con un mensaje listo para mostrarle a la persona. */
 export class ErrorApi extends Error {
   constructor(
@@ -60,6 +96,20 @@ export async function leerSalud(pedir: Fetch = fetch): Promise<Salud> {
   const respuesta = await pedir("/api/salud");
   if (!respuesta.ok) throw new ErrorApi(`El agente respondió ${respuesta.status}`, respuesta.status);
   return (await respuesta.json()) as Salud;
+}
+
+export async function leerResumen(pedir: Fetch = fetch): Promise<Resumen> {
+  const respuesta = await pedir("/api/resumen");
+  if (!respuesta.ok) throw new ErrorApi(`El agente respondió ${respuesta.status}`, respuesta.status);
+  return (await respuesta.json()) as Resumen;
+}
+
+/** La cascada de una traza, o null si Tempo todavía no la tiene (tarda unos 10 s). */
+export async function leerTraza(traceId: string, pedir: Fetch = fetch): Promise<Traza | null> {
+  const respuesta = await pedir(`/api/trazas/${traceId}`);
+  if (respuesta.status === 404) return null;
+  if (!respuesta.ok) throw await errorDesde(respuesta);
+  return (await respuesta.json()) as Traza;
 }
 
 async function errorDesde(respuesta: Response): Promise<ErrorApi> {

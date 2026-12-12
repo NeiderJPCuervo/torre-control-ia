@@ -40,7 +40,7 @@ Haz una tarea por rama y abre un PR para cada una: así el historial de GitHub m
 Una interfaz propia, más allá de Grafana, para mostrar la Torre en el portafolio. Un PR por paso.
 
 - [x] **Chat con telemetría** (`consola/`): React + Vite + TypeScript, servida por nginx sin privilegios con CSP estricta y disco de solo lectura. nginx solo reenvía `/api/chat` y `/api/salud` al agente. Cada respuesta muestra herramientas, tokens, costo, latencia y un enlace a su traza en Grafana. Pruebas con Vitest y job propio en el CI.
-- [ ] **Paneles en vivo:** señales doradas con minigráficas, presupuesto de error, guardián, gasto frente al tope y la cascada de la traza (endpoint de resumen en el agente que consulta Prometheus).
+- [x] **Paneles en vivo:** señales doradas con minigráficas, presupuesto de error del SLO, escalera del guardián, gasto frente al tope y la cascada de la traza de cada respuesta. El agente expone `/resumen` (consultas fijas a Prometheus, con 5 s de caché) y `/trazas/{id}` (Tempo): el navegador nunca habla con Prometheus ni con Tempo.
 - [ ] **Consola en Kubernetes y en el release:** manifiestos en `deploy/k8s/`, imagen en GHCR con Trivy y SBOM.
 - [ ] **Grafana rediseñado:** colores con significado fijo, minigráficas, variables de proveedor y modelo, anotaciones de game day y un tablero de guardián y SLO.
 - [ ] **Modo demo** con datos grabados en GitHub Pages, sin servidor ni costo de API.

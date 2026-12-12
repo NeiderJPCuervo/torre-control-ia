@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import random
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Path, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
@@ -24,6 +25,7 @@ from .fallas import Fallas
 from .guardian import Guardian, crear_guardian
 from .herramientas import Herramientas
 from .proveedores import ErrorProveedor
+from .resumen import ErrorFuente, Resumen
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +51,7 @@ async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
         fallas=Fallas(config.falla_herramienta, config.falla_llm, azar),
         guardian=guardian,
     )
+    app.state.resumen = Resumen(config.prometheus_url, config.tempo_url)
     yield
     telemetria.cerrar()
 
@@ -58,7 +61,7 @@ app = FastAPI(
     version=__version__,
     lifespan=ciclo_de_vida,
 )
-FastAPIInstrumentor.instrument_app(app, excluded_urls="salud,metrics")
+FastAPIInstrumentor.instrument_app(app, excluded_urls="salud,metrics,resumen,trazas")
 
 
 @app.get("/metrics", include_in_schema=False)
@@ -139,3 +142,25 @@ async def chat(peticion: PeticionChat, request: Request) -> dict[str, Any]:
     except ErrorProveedor as error:
         raise HTTPException(status_code=503, detail="El modelo no está disponible. Intenta de nuevo.") from error
     return resultado.como_dict()
+
+
+# Para la consola web. Sin llave, como /salud: solo devuelven agregados y trazas, no
+# llaman al modelo, y las consultas a Prometheus y Tempo son fijas.
+@app.get("/resumen")
+async def resumen(request: Request) -> dict[str, Any]:
+    """Señales doradas de los últimos 30 min, SLO de disponibilidad y gasto, desde Prometheus."""
+    fuente: Resumen = request.app.state.resumen
+    return await asyncio.to_thread(fuente.resumen)
+
+
+@app.get("/trazas/{trace_id}")
+async def traza(request: Request, trace_id: Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")]) -> dict[str, Any]:
+    """Los spans de una conversación, listos para dibujar la cascada."""
+    fuente: Resumen = request.app.state.resumen
+    try:
+        datos = await asyncio.to_thread(fuente.traza, trace_id)
+    except ErrorFuente as error:
+        raise HTTPException(status_code=503, detail=f"Tempo no está disponible: {error}") from error
+    if datos is None:
+        raise HTTPException(status_code=404, detail="La traza aún no llega a Tempo (tarda unos 10 s).")
+    return datos

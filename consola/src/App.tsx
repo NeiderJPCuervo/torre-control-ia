@@ -1,14 +1,19 @@
 import { useState } from "react";
+import { Cascada } from "./componentes/Cascada";
 import { Chat } from "./componentes/Chat";
 import { Encabezado } from "./componentes/Encabezado";
-import { useSalud } from "./useSalud";
+import { Kpis } from "./componentes/Kpis";
+import { Gasto, Guardian, Presupuesto } from "./componentes/Paneles";
+import { useResumen, useSalud } from "./useSondeo";
 
 const CLAVE_LLAVE = "torre.llave";
 
 export default function App() {
   const salud = useSalud();
+  const resumen = useResumen();
   // sessionStorage y no localStorage: la llave se olvida al cerrar la pestaña.
   const [llave, setLlave] = useState(() => sessionStorage.getItem(CLAVE_LLAVE) ?? "");
+  const [traza, setTraza] = useState<string>();
 
   const guardarLlave = (nueva: string) => {
     setLlave(nueva);
@@ -20,7 +25,16 @@ export default function App() {
     <div className="app">
       <Encabezado salud={salud} llave={llave} onLlave={guardarLlave} />
       <main className="contenido">
-        <Chat llave={llave} />
+        <Kpis resumen={resumen} />
+        <div className="principal">
+          <Chat llave={llave} onTraza={setTraza} trazaSeleccionada={traza} />
+          <aside className="laterales" aria-label="Estado del servicio">
+            <Presupuesto resumen={resumen} />
+            <Guardian salud={salud} />
+            <Gasto salud={salud} resumen={resumen} />
+          </aside>
+        </div>
+        <Cascada key={traza ?? "vacia"} traceId={traza} />
       </main>
     </div>
   );

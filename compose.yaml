@@ -46,6 +46,9 @@ services:
       ENTORNO: local
       OTEL_SERVICE_NAME: agente-ferreteria
       OTEL_EXPORTER_OTLP_ENDPOINT: http://observabilidad:4318
+      # Para los paneles de la consola web (/resumen y /trazas): consultas fijas, de solo lectura.
+      PROMETHEUS_URL: http://observabilidad:9090
+      TEMPO_URL: http://observabilidad:3200
       # Usa los nombres estables de las convenciones HTTP (http.server.request.duration en segundos).
       OTEL_SEMCONV_STABILITY_OPT_IN: http
       # Guarda el texto de cada conversación en los logs para que el evaluador lo puntúe.

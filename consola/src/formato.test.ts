@@ -6,7 +6,9 @@ describe("formato", () => {
     expect(costo(0)).toBe("$0");
     expect(costo(0.00004)).toBe("< $0.0001");
     expect(costo(0.0004321)).toBe("$0.00043");
-    expect(costo(1.5)).toBe("$1.5");
+    expect(costo(0.38)).toBe("$0.38");
+    expect(costo(1.5)).toBe("$1.50");
+    expect(costo(1361.526)).toBe("$1,361.53");
   });
 
   it("latencia en ms bajo un segundo y en s arriba", () => {

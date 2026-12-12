@@ -1,10 +1,11 @@
 import { GRAFANA_URL } from "../config";
 import { costo } from "../formato";
-import type { EstadoSalud } from "../useSalud";
+import type { Salud } from "../api";
+import type { Sondeo } from "../useSondeo";
 import { Icono } from "./Icono";
 
 interface Props {
-  salud: EstadoSalud;
+  salud: Sondeo<Salud>;
   llave: string;
   onLlave: (llave: string) => void;
 }
@@ -47,7 +48,7 @@ export function Encabezado({ salud, llave, onLlave }: Props) {
   );
 }
 
-function EstadoAgente({ salud }: { salud: EstadoSalud }) {
+function EstadoAgente({ salud }: { salud: Sondeo<Salud> }) {
   if (salud.tipo === "cargando") return <span className="pildora">Conectando…</span>;
   if (salud.tipo === "caido") {
     return (
@@ -56,7 +57,7 @@ function EstadoAgente({ salud }: { salud: EstadoSalud }) {
       </span>
     );
   }
-  const { proveedor, version, guardian, tope } = salud.salud;
+  const { proveedor, version, guardian, tope } = salud.datos;
   const modelo = guardian?.responde ?? proveedor;
   return (
     <>
