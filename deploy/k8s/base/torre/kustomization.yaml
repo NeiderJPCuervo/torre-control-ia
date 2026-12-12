@@ -1,0 +1,29 @@
+# Namespace "torre": la aplicación (agente y evaluador).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: torre
+resources:
+  - namespace.yaml
+  - agente.yaml
+  - evaluador.yaml
+configMapGenerator:
+  # Configuración del agente (12-factor): la misma imagen, distinto comportamiento
+  # por entorno. Kustomize agrega un hash al nombre, así que cambiar un valor crea un
+  # ConfigMap nuevo y reinicia los pods solo (con un ConfigMap fijo no lo harían).
+  - name: agente
+    literals:
+      - PROVEEDOR=simulado
+      - ENTORNO=k8s
+      - OTEL_SERVICE_NAME=agente-ferreteria
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://observabilidad.observabilidad:4318
+      - OTEL_SEMCONV_STABILITY_OPT_IN=http
+      # Igual que en compose.yaml: el evaluador necesita el texto (ver docs/aprendizaje.md).
+      - OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true
+      - GASTO_RUTA=/app/gasto/gasto.db
+  - name: evaluador
+    literals:
+      - LOKI_URL=http://observabilidad.observabilidad:3100
+      - EVALUADOR_INTERVALO=60
+      - ENTORNO=k8s
+      - OTEL_SERVICE_NAME=evaluador
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://observabilidad.observabilidad:4318

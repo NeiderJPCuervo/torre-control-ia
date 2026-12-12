@@ -22,14 +22,17 @@ Haz una tarea por rama y abre un PR para cada una: así el historial de GitHub m
   - [ ] Medir con tráfico real: tokens, costo por respuesta, aciertos de la caché, latencia y calidad (tabla de la sección 14).
 - [x] **Tope de gasto diario** (`app/guardian.py`): al pasar `TOPE_DIARIO_USD` (1 USD por defecto) en el día, el agente responde con el simulado hasta la medianoche y la alerta `torre-tope-diario` avisa por Telegram. El gasto vive en SQLite, en un volumen, así que un reinicio no salta el tope. Runbook en `docs/runbooks/tope-diario.md`.
   - [ ] Probarlo con tu llave: `TOPE_DIARIO_USD=0.01 make claude` y un minuto de tráfico.
+- [x] **Modo guardián** (`app/guardian.py`): escalera de modelos (por defecto Opus, Haiku y simulado; con `GUARDIAN_CADENA` puedes meter Ollama). Baja a Haiku al 80 % del tope y al simulado al 100 %; también baja un escalón si el modelo incumple el SLO (errores o p95) y vuelve a probar el de arriba tras 5 min. La alerta `torre-guardian-degradado` avisa por Telegram. Ver [ADR 0005](adr/0005-modo-guardian.md) y `docs/runbooks/guardian-degradado.md`.
 
 ## Fase 3: Kubernetes y cadena de suministro (semanas 7 a 9)
 
-- [ ] k3d local (`k3d cluster create torre`), en modo simulado para que quepa en la RAM.
-- [ ] `deploy/k8s/` con Kustomize: Deployment, Service, ConfigMap, probes (`/salud`) y límites de recursos.
+- [x] **Seguridad básica del repositorio:** licencia MIT, acciones fijadas por SHA, imagen base por digest, zizmor en el CI y Dependabot con `cooldown`. Ver [docs/seguridad.md](seguridad.md).
+- [x] **k3d local** (`make k8s-arriba`), en modo simulado para que quepa en la RAM.
+- [x] **`deploy/k8s/` con Kustomize:** Deployment, Service, ConfigMap, probes (`/salud`), límites de recursos, Pod Security `restricted` y disco de solo lectura. Validado con `kubeconform` y con una prueba de humo en un clúster k3d real en cada PR. Ver [kubernetes.md](kubernetes.md).
 - [ ] Observabilidad separada en componentes (OTel Collector, Prometheus, Tempo, Loki, Grafana) o con el chart `k8s-monitoring` de Grafana.
 - [ ] Prometheus en modo pull sobre `/metrics` (ServiceMonitor o anotaciones).
-- [ ] CI de release (`release.yml`): escaneo de la imagen con Trivy, SBOM con syft, `kubeconform` para validar manifiestos y publicación en GHCR al crear un tag `v*`.
+- [x] **CI de release** (`release.yml`): al crear un tag `v*`, escaneo con Trivy, SBOM con syft, publicación en GHCR con atestación de procedencia firmada y manifiestos por digest en la release. `kubeconform` valida los manifiestos en cada PR. Ver [release.md](release.md).
+  - [ ] Publicar la primera versión (`v0.1.0`) y hacer públicos los paquetes de GHCR.
 
 ## Fase 4: nube con infraestructura como código (semanas 10 a 12)
 

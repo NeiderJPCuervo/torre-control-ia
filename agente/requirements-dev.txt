@@ -5,3 +5,4 @@ httpx2==2.18.1
 ruff==0.17.6
 mypy==2.4.1
 pytest-cov==7.1.0
+zizmor==1.33.1

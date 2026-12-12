@@ -8,13 +8,15 @@
 
 El freno de mano ya actuó: desde ahora el agente responde con el **proveedor simulado** hasta la medianoche (hora de Colombia), y al día siguiente vuelve solo al modelo de pago. Los usuarios siguen recibiendo respuesta, pero de plantillas, no de Claude.
 
+Antes de llegar aquí, al 80 % del tope, el [modo guardián](guardian-degradado.md) ya había pasado de Opus a Haiku para estirar el presupuesto. Por eso suele llegar primero la alerta `torre-guardian-degradado` y después esta.
+
 No es una proyección como `torre-gasto-proyectado`: el dinero ya se gastó. Por eso es crítica.
 
 Con el proveedor simulado o con Ollama nunca se dispara: el simulado no gasta dinero real y Ollama cuesta 0 USD por token.
 
 ## Diagnóstico
 
-1. **¿Cuánto y desde cuándo?** `curl -s http://127.0.0.1:8010/salud` muestra `tope.gasto_hoy_usd`, `tope.limite_usd` y quién responde ahora.
+1. **¿Cuánto y desde cuándo?** `curl -s http://127.0.0.1:8010/salud` muestra `tope.gasto_hoy_usd`, `tope.limite_usd` y quién responde ahora (`guardian.responde`).
 2. **¿Por qué se gastó tanto?** Sigue el runbook de [gasto proyectado](gasto-proyectado.md): ¿más tráfico, conversaciones más largas, más razonamiento (`claude.razonamiento_tokens` en las trazas) o la caché sin aciertos (`gen_ai.usage.cache_read.input_tokens` en 0)?
 3. **¿Fue una prueba de carga?** `make trafico` con Claude gasta de verdad. En Locust, ~35 solicitudes por minuto a ~0,004 USD cada una son unos 8 USD por hora.
 4. **En los logs:** en Loki, `{service_name="agente-ferreteria"} | evento="tope_superado"` muestra el momento exacto.
@@ -38,7 +40,7 @@ TOPE_DIARIO_USD=0.01 make claude
 SEGUNDOS=60 make trafico
 ```
 
-Con 0,01 USD bastan dos o tres respuestas. `/salud` pasa a `"superado": true`, la alerta llega a Telegram en el siguiente minuto y las respuestas siguientes salen del simulado.
+Con 0,01 USD bastan dos o tres respuestas de Opus y unas cuantas de Haiku. `/salud` pasa a `"superado": true`, la alerta llega a Telegram en el siguiente minuto y las respuestas siguientes salen del simulado.
 
 ## Límites conocidos
 

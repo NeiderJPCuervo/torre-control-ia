@@ -188,6 +188,47 @@ groups:
             Gasto real de hoy: {{ printf "%.4f" $values.B.Value }} USD (más que TOPE_DIARIO_USD).
           runbook_url: https://github.com/NeiderJPCuervo/torre-control-ia/blob/main/docs/runbooks/tope-diario.md
 
+      # Modo guardián: el agente ya no responde con el modelo principal. Bajó de escalón
+      # (Opus → Haiku → simulado) por presupuesto o porque el modelo incumplía el SLO.
+      # Vuelve solo; esta alerta avisa para que alguien mire el motivo.
+      - uid: torre-guardian-degradado
+        title: Modelo degradado por el guardián
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              range: false
+              # Escalón actual (0 = el principal). Con un solo proveedor no hay serie: 0.
+              expr: >-
+                max(last_over_time(agente_guardian_nivel{service_name="agente-ferreteria"}[2m])) or vector(0)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        # Un minuto: la recuperación prueba el escalón de arriba y puede volver a bajar enseguida.
+        for: 1m
+        labels:
+          severidad: advertencia
+          servicio: agente-ferreteria
+        annotations:
+          __dashboardUid__: torre-costos
+          __panelId__: "17"
+          summary: El guardián bajó de modelo. El agente responde, pero no con el modelo principal.
+          description: >-
+            Escalón actual: {{ printf "%.0f" $values.A.Value }} (0 = el principal). El motivo está en
+            /salud (guardian.motivo) y en Loki (evento="guardian_cambio").
+          runbook_url: https://github.com/NeiderJPCuervo/torre-control-ia/blob/main/docs/runbooks/guardian-degradado.md
+
       # ¿Quién vigila al vigilado? Si el agente se cae, las reglas de arriba quedan en OK
       # por falta de datos. Esta mira el latido (agente.activo), que se exporta cada 10 s
       # aunque no haya tráfico.

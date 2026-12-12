@@ -142,7 +142,7 @@ Detalle en [docs/arquitectura.md](docs/arquitectura.md). Decisiones en [docs/adr
 
 **Modelo real y local con Ollama** ([ADR 0003](docs/adr/0003-ollama-modelo-local.md)): `make ollama` levanta Ollama, descarga `qwen2.5:1.5b` (~1 GB la primera vez, más ~3,5 GB de imagen) y pone al agente a usarlo. Necesita ~1,5 GB de RAM libres. Los mismos dashboards, alertas y evaluador muestran cómo cambian la latencia, los tokens y la calidad. `make ollama-apagar` vuelve al simulado y libera la RAM. `make caos` y `make arriba` conservan el proveedor en uso; `make lento`, `make degradar` y `make calma` usan el simulado.
 
-**Modelo de pago con Claude** ([ADR 0004](docs/adr/0004-claude-api.md)): pon tu `ANTHROPIC_API_KEY` en `.env` y corre `make claude`. El dashboard de costos muestra lo que factura Anthropic, con la caché del prompt incluida, y cada span `chat` dice cuántos tokens fueron razonamiento. Cada respuesta cuesta dinero: calcula el gasto antes de una prueba de carga. Un **tope de gasto diario** (`TOPE_DIARIO_USD`, 1 USD por defecto) pasa el agente al simulado y avisa por Telegram si se supera. `make calma` vuelve al simulado.
+**Modelo de pago con Claude** ([ADR 0004](docs/adr/0004-claude-api.md)): pon tu `ANTHROPIC_API_KEY` en `.env` y corre `make claude`. El dashboard de costos muestra lo que factura Anthropic, con la caché del prompt incluida, y cada span `chat` dice cuántos tokens fueron razonamiento. Cada respuesta cuesta dinero: calcula el gasto antes de una prueba de carga. El **modo guardián** cuida el bolsillo y el SLO: al 80 % del tope de gasto diario (`TOPE_DIARIO_USD`, 1 USD por defecto) pasa de Opus a Haiku, al 100 % al simulado, y si un modelo falla o se pone lento baja un escalón solo. Cada cambio avisa por Telegram. `make calma` vuelve al simulado.
 
 - **LLM simulado por defecto** ([ADR 0002](docs/adr/0002-llm-simulado-por-defecto.md)): se comporta como un modelo real para la plataforma (pasos, latencia con colas lentas, tokens que crecen), pero no cuesta dinero ni RAM.
 - **¿Por qué no Langfuse?** ([ADR 0001](docs/adr/0001-construir-vs-usar.md)): el objetivo es aprender a operar toda la cadena; como todo es OpenTelemetry, las mismas trazas se pueden mandar a Langfuse o a Grafana Cloud cambiando variables de entorno.
@@ -172,8 +172,9 @@ make comparar    # 5 min de carga y luego una fila de esta tabla: p50, p95, erro
 
 ```bash
 make venv        # entorno virtual con dependencias de desarrollo
-make pruebas     # ruff + mypy estricto + 155 pruebas con cobertura (lo mismo que el CI)
+make pruebas     # ruff + zizmor + mypy estricto + 161 pruebas con cobertura (lo mismo que el CI)
 make humo        # prueba de punta a punta con el stack arriba
+make k8s-validar # valida los manifiestos de Kubernetes con kubeconform
 make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.py
 ```
 
@@ -186,7 +187,10 @@ make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.
 | `CLAUDE_MODELO` | `claude-opus-5-5` | Modelo de Claude (`claude-sonnet-5-5` o `claude-haiku-5-5` gastan menos) |
 | `CLAUDE_ESFUERZO` | `low` | Cuánto razona Claude: `low`, `medium`, `high`, `xhigh` o `max` |
 | `CLAUDE_MAX_TOKENS`, `CLAUDE_TIMEOUT_S` | `4096`, `60` | Tope de salida y tiempo máximo de una llamada a Claude |
-| `TOPE_DIARIO_USD` | `1` | Gasto real máximo por día (hora de Colombia); al pasarlo responde el simulado. `0` = sin tope |
+| `TOPE_DIARIO_USD` | `1` | Gasto real máximo por día (hora de Colombia); al 80 % baja a Haiku y al 100 % responde el simulado. `0` = sin tope |
+| `GUARDIAN_CADENA` | vacía | Escalera de modelos del guardián (vacía: `CLAUDE_MODELO`, Haiku y simulado). Ej.: `claude:claude-opus-5-5,ollama,simulado` |
+| `GUARDIAN_MAX_ERRORES`, `GUARDIAN_LATENCIA_S` | `0.25`, `3` | El guardián baja un escalón si en las últimas 20 solicitudes fallan más de ese porcentaje o el p95 pasa esos segundos |
+| `GUARDIAN_ENFRIAMIENTO_S` | `300` | Segundos antes de volver a probar el modelo de arriba |
 | `FALLA_HERRAMIENTA`, `FALLA_LLM` | `0` | Probabilidad de falla inyectada (0 a 1) |
 | `FALLA_CALIDAD` | `0` | Probabilidad de que el simulador degrade una respuesta (0 a 1) |
 | `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | `false` (`true` en `compose.yaml`) | Guarda el texto de las conversaciones en los logs para el evaluador |
@@ -197,12 +201,31 @@ make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.
 | `RECEPTOR_PUERTO` | `8020` | Puerto del receptor de alertas en tu equipo |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | vacías | Alertas por Telegram (solo en `.env`) |
 
+## Kubernetes
+
+```bash
+make abajo && make k8s-arriba   # clúster k3d local con la Torre completa
+make k8s-humo                   # la misma prueba de humo, contra el clúster
+```
+
+Kustomize con una base y un overlay por entorno, Pod Security `restricted`, disco de solo lectura, probes y límites de recursos. El CI valida los manifiestos con kubeconform y despliega en un clúster k3d real en cada PR. Detalle en [docs/kubernetes.md](docs/kubernetes.md).
+
+## Seguridad de la cadena de suministro
+
+Acciones del CI fijadas por SHA, imagen base por digest, auditoría de los workflows con [zizmor](https://docs.zizmor.sh/) y Dependabot semanal con 7 días de espera antes de proponer una versión nueva. Qué hace cada cosa y por qué, en [docs/seguridad.md](docs/seguridad.md).
+
+Cada versión (`git tag v*`) publica en GHCR imágenes escaneadas con Trivy, con su SBOM (syft), una atestación de procedencia firmada y los manifiestos de Kubernetes por digest. Ver [docs/release.md](docs/release.md).
+
 ## Estado
 
-Fase 1 de 4 terminada; fase 2 en curso (alertas, runbooks, evaluador de calidad, pruebas de carga, modelo local con Ollama y proveedor Claude con tope de gasto diario listos). Siguientes pasos en la [hoja de ruta](docs/hoja-de-ruta.md): modo guardián, Kubernetes, Terraform y la nube.
+Fase 1 de 4 terminada; fase 2 en curso (alertas, runbooks, evaluador de calidad, pruebas de carga, modelo local con Ollama y proveedor Claude con tope de gasto diario y modo guardián listos). Fase 3 en curso: seguridad de la cadena de suministro, Kubernetes local y CI de release listos. Siguientes pasos en la [hoja de ruta](docs/hoja-de-ruta.md): Terraform y la nube.
+
+## Licencia
+
+[MIT](LICENSE) © 2026 Jhon Neider Cuervo Quintero.
 
 ---
 
 ## English summary
 
-**AI Control Tower** is an observability and operations platform for AI agents. A demo hardware-store agent (FastAPI, tool calling over SQLite) emits OpenTelemetry traces, metrics and logs following the GenAI semantic conventions. These go to an OTel Collector → Prometheus, Tempo and Loki → Grafana, with dashboards defined as code: golden signals, SLOs, per-conversation traces, token usage, USD cost and blocked prompt-injection attempts. An online evaluator reads each answer from Loki, scores it with rules (cites its source, numbers match the tool results, no leaked internals) and publishes a quality SLO, plus an estimate of the injection detector's false-positive rate. A simulated LLM provider is the default, so the whole stack runs on a 6 GB laptop and in CI at no cost; a local Ollama provider (`qwen2.5:1.5b`, CPU only) and a Claude provider (official `anthropic` SDK, with real cost per token type including prompt-cache reads and writes) are one command away, with a daily spend cap that falls back to the simulated provider and pages on Telegram. Alert rules, contact points and notification policies are provisioned as code too (error rate, p95 latency, projected monthly spend, missing telemetry, multiwindow SLO burn rate and answer quality), each with a runbook, delivered to Telegram and to a local webhook receiver used in CI. A real chaos game day is recorded as a GIF at the top of this README, and `make comparar` measures p95 latency, cost per answer and quality for whichever model is running. Load tests use Locust with normal, spike and attack profiles; the attack profile fails if any injection attempt gets past the detector. CI runs lint, 121 tests and an end-to-end smoke test (including a short Locust run) that checks telemetry actually reaches each backend and that a test notification is delivered. Next: automatic model downgrade on budget or SLO burn, Kubernetes (k3d + Kustomize), supply-chain checks (Trivy, SBOM) and Terraform on a cloud VM.
+**AI Control Tower** is an observability and operations platform for AI agents. A demo hardware-store agent (FastAPI, tool calling over SQLite) emits OpenTelemetry traces, metrics and logs following the GenAI semantic conventions. These go to an OTel Collector → Prometheus, Tempo and Loki → Grafana, with dashboards defined as code: golden signals, SLOs, per-conversation traces, token usage, USD cost and blocked prompt-injection attempts. An online evaluator reads each answer from Loki, scores it with rules (cites its source, numbers match the tool results, no leaked internals) and publishes a quality SLO, plus an estimate of the injection detector's false-positive rate. A simulated LLM provider is the default, so the whole stack runs on a 6 GB laptop and in CI at no cost; a local Ollama provider (`qwen2.5:1.5b`, CPU only) and a Claude provider (official `anthropic` SDK, with real cost per token type including prompt-cache reads and writes) are one command away, with a daily spend cap that falls back to the simulated provider and pages on Telegram. Alert rules, contact points and notification policies are provisioned as code too (error rate, p95 latency, projected monthly spend, missing telemetry, multiwindow SLO burn rate and answer quality), each with a runbook, delivered to Telegram and to a local webhook receiver used in CI. A real chaos game day is recorded as a GIF at the top of this README, and `make comparar` measures p95 latency, cost per answer and quality for whichever model is running. Load tests use Locust with normal, spike and attack profiles; the attack profile fails if any injection attempt gets past the detector. CI runs lint, 121 tests and an end-to-end smoke test (including a short Locust run) that checks telemetry actually reaches each backend and that a test notification is delivered. The same stack also runs on Kubernetes (k3d + Kustomize, Pod Security `restricted`, read-only root filesystems), and CI validates the manifests with kubeconform and deploys them to a real k3d cluster on every PR. Supply chain: actions pinned by SHA, base images pinned by digest, zizmor workflow audits and Dependabot with a 7-day cooldown. Tagged releases publish Trivy-scanned images to GHCR with SPDX SBOMs (syft), signed build provenance and digest-pinned Kubernetes manifests. Next: Terraform on a cloud VM.

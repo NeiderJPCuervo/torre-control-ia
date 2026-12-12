@@ -1,0 +1,30 @@
+# Clúster local de Kubernetes con k3d (k3s dentro de Docker): `make k8s-arriba`.
+# Referencia: https://k3d.io/stable/usage/configfile/
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: torre
+servers: 1
+agents: 0 # un solo nodo: cabe en un portátil con 6 GB de RAM
+image: rancher/k3s:v1.35.5-k3s1@sha256:2074403abe1bded11ef3dde09d457e13be8e0b64c218b1c4f8269b4565cfbc65
+# Los mismos puertos que Docker Compose, solo en 127.0.0.1: así la prueba de humo y
+# los scripts funcionan igual. Cada uno llega a un NodePort (ver local/puertos.yaml).
+# Por eso no puedes tener Compose y k3d arriba a la vez: `make abajo` antes.
+ports:
+  - port: 127.0.0.1:8010:30010 # agente
+    nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:3000:30300 # Grafana
+    nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:9090:30090 # Prometheus
+    nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:8020:30020 # receptor de alertas
+    nodeFilters: [loadbalancer]
+options:
+  k3s:
+    extraArgs:
+      # Traefik (el ingress que trae k3s) no hace falta todavía: ahorra ~100 MB de RAM.
+      - arg: --disable=traefik
+        nodeFilters: [server:*]
+  kubeconfig:
+    updateDefaultKubeconfig: true
+    switchCurrentContext: false # no te cambia el contexto de kubectl; el Makefile usa --context k3d-torre

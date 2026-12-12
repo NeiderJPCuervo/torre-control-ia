@@ -1,0 +1,36 @@
+# NodePorts fijos que k3d publica en 127.0.0.1 con los mismos puertos que Compose
+# (ver deploy/k8s/k3d.yaml). En la nube esto lo haría un Ingress con HTTPS.
+apiVersion: v1
+kind: Service
+metadata:
+  name: agente
+  namespace: torre
+spec:
+  type: NodePort
+  ports:
+    - name: http
+      port: 8000
+      nodePort: 30010
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: observabilidad
+  namespace: observabilidad
+spec:
+  type: NodePort
+  ports:
+    - { name: grafana, port: 3000, nodePort: 30300 }
+    - { name: prometheus, port: 9090, nodePort: 30090 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: receptor-alertas
+  namespace: observabilidad
+spec:
+  type: NodePort
+  ports:
+    - name: http
+      port: 8080
+      nodePort: 30020

@@ -1,0 +1,111 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agente
+  labels:
+    app.kubernetes.io/name: agente
+spec:
+  # Una réplica: el gasto del día vive en un SQLite de un volumen ReadWriteOnce. Para
+  # escalar haría falta llevar esa cuenta a una base compartida (Postgres, Redis).
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: agente
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: agente
+    spec:
+      # El agente no habla con la API de Kubernetes: sin token montado en el pod.
+      automountServiceAccountToken: false
+      securityContext:
+        # El usuario "agente" del Dockerfile (uid 10001). Kubernetes necesita el número
+        # para verificar que no es root antes de arrancar el contenedor.
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: agente
+          image: torre-control-ia/agente
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: agente
+            # Solo para PROVEEDOR=claude: ANTHROPIC_API_KEY. Opcional, así el agente
+            # arranca sin él en modo simulado (ver docs/kubernetes.md).
+            - secretRef:
+                name: agente-secretos
+                optional: true
+          # El agente responde en /salud cuando ya puede atender. Si deja de hacerlo
+          # 3 veces seguidas, Kubernetes lo saca del Service (readiness) y, si sigue
+          # así, lo reinicia (liveness).
+          startupProbe:
+            httpGet: { path: /salud, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /salud, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /salud, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          # Los mismos 256 MB de compose.yaml. requests es lo que el scheduler reserva;
+          # limits, el máximo (si lo pasa, el kernel mata el proceso: OOMKilled).
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            # Con el disco del contenedor de solo lectura, lo único escribible es esto.
+            - name: datos # la base SQLite de la ferretería (se recrea al arrancar)
+              mountPath: /app/datos
+            - name: tmp
+              mountPath: /tmp
+            # El gasto del día (tope diario, app/guardian.py) en un volumen persistente:
+            # si se perdiera con cada reinicio del pod, el tope se reiniciaría también.
+            - name: gasto
+              mountPath: /app/gasto
+      volumes:
+        - name: datos
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: gasto
+          persistentVolumeClaim:
+            claimName: gasto-agente
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gasto-agente
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agente
+  labels:
+    app.kubernetes.io/name: agente
+spec:
+  selector:
+    app.kubernetes.io/name: agente
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

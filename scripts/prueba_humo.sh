@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Prueba de humo de punta a punta: con el stack arriba (docker compose up -d --wait),
+# Prueba de humo de punta a punta: con el stack arriba (docker compose up -d --wait, o
+# make k8s-arriba y HUMO_ENTORNO=k8s para Kubernetes),
 # verifica que el agente responde, que su telemetría llega a Prometheus, Tempo y Grafana,
 # y que las alertas cargan, se evalúan sin error y sus notificaciones llegan al receptor.
 set -euo pipefail
@@ -58,27 +59,37 @@ INTENTOS=75 esperar "el evaluador puntuó la respuesta y publicó su métrica" e
 echo "Carga"
 # 20 s de Locust con el perfil de ataque. Termina con código 1 si alguna solicitud
 # no dio 200 o si algún intento de prompt injection pasó el detector.
-PERFIL=ataque SEGUNDOS=20 docker compose --profile trafico run --rm --no-deps trafico >/dev/null 2>&1 \
+if [[ ${HUMO_ENTORNO:-compose} == k8s ]]; then
+  # En Kubernetes no hay red de compose: Locust corre en Docker contra el puerto publicado.
+  carga() {
+    docker run --rm --network host -v "$PWD/carga:/mnt/carga:ro" -e PERFIL=ataque -e SEGUNDOS=20 \
+      locustio/locust:2.48.0 -f /mnt/carga/locustfile.py --headless --only-summary \
+      -u 3 -r 1 -t 20s --host "$AGENTE"
+  }
+else
+  carga() { PERFIL=ataque SEGUNDOS=20 docker compose --profile trafico run --rm --no-deps trafico; }
+fi
+carga >/dev/null 2>&1 \
   && ok "Locust: 20 s de carga sin fallas y ningún ataque pasó el detector" \
   || falla "Locust reportó fallas: PERFIL=ataque SEGUNDOS=20 make trafico"
 
 echo "Alertas"
 reglas_cargadas() {
   local reglas; reglas=$(curl -sf "$GRAFANA/api/v1/provisioning/alert-rules")
-  for uid in torre-tasa-error torre-latencia-p95 torre-gasto-proyectado torre-tope-diario torre-telemetria-ausente \
+  for uid in torre-tasa-error torre-latencia-p95 torre-gasto-proyectado torre-tope-diario torre-guardian-degradado torre-telemetria-ausente \
     torre-burn-rapido torre-burn-lento torre-calidad-baja; do
     grep -q "\"uid\":\"$uid\"" <<<"$reglas" || return 1
   done
 }
-esperar "Grafana cargó las 8 reglas de alerta" reglas_cargadas
+esperar "Grafana cargó las 9 reglas de alerta" reglas_cargadas
 # health = ok cuando la consulta PromQL corrió bien en la última evaluación (cada 1 min).
 reglas_sanas() {
   curl -sf "$GRAFANA/api/prometheus/grafana/api/v1/rules" | python3 -c '
 import json, sys
 reglas = [r for g in json.load(sys.stdin)["data"]["groups"] for r in g["rules"]]
-sys.exit(not (len(reglas) == 8 and all(r["health"] == "ok" for r in reglas)))'
+sys.exit(not (len(reglas) == 9 and all(r["health"] == "ok" for r in reglas)))'
 }
-INTENTOS=60 esperar "las 8 reglas se evalúan sin error" reglas_sanas
+INTENTOS=60 esperar "las 9 reglas se evalúan sin error" reglas_sanas
 # Una marca única por corrida, para no confundirla con una notificación vieja.
 marca="humo-$(date +%s)-$$"
 python3 scripts/alertas.py probar --nota "$marca" >/dev/null && ok "Grafana aceptó la notificación de prueba" \
