@@ -15,6 +15,8 @@ from typing import Any
 from .datos import conectar
 from .texto import normalizar, palabras
 
+CANTIDAD_MAXIMA = 1000  # unidades por pedido
+
 
 class ErrorHerramienta(Exception):
     """Error esperado de negocio o de argumentos (se devuelve al modelo como resultado)."""
@@ -63,7 +65,7 @@ CATALOGO: list[dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "codigo": {"type": "string"},
-                "cantidad": {"type": "integer", "minimum": 1, "maximum": 1000},
+                "cantidad": {"type": "integer", "minimum": 1, "maximum": CANTIDAD_MAXIMA},
             },
             "required": ["codigo", "cantidad"],
             "additionalProperties": False,
@@ -163,8 +165,11 @@ class Herramientas:
 
     def crear_pedido(self, codigo: str, cantidad: int) -> dict[str, Any]:
         cantidad = int(cantidad)
-        if cantidad < 1:
-            raise ErrorHerramienta("la cantidad debe ser al menos 1")
+        # El esquema de CATALOGO ya dice 1 a 1000, pero eso solo lo lee el modelo: aquí se
+        # hace cumplir (OWASP LLM06, agencia excesiva). Un modelo confundido o manipulado no
+        # puede vaciar el inventario en un solo pedido.
+        if not 1 <= cantidad <= CANTIDAD_MAXIMA:
+            raise ErrorHerramienta(f"la cantidad debe estar entre 1 y {CANTIDAD_MAXIMA}")
         codigo = codigo.strip().upper()
         with closing(conectar(self._db_ruta)) as conexion:
             # BEGIN IMMEDIATE bloquea escrituras: dos pedidos a la vez no venden el mismo stock.

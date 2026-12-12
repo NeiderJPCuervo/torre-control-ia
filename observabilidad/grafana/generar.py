@@ -431,15 +431,18 @@ def costos() -> dict:
     lz.agregar(
         {
             "type": "bargauge",
-            "title": "Intentos de injection por regla (rango)",
-            "description": "Cada bloqueo es una llamada al modelo que no se pagó.",
+            "title": "Intentos de injection por origen y regla (rango)",
+            "description": "usuario: mensajes bloqueados en /chat; cada uno es una llamada al modelo que no se "
+            "pagó. herramienta: textos con instrucciones escondidas en datos de la tienda (injection "
+            "indirecta), retirados antes de llegar al modelo.",
             "datasource": PROM,
             "targets": [
                 {
                     "refId": "A",
                     "datasource": PROM,
-                    "expr": f"sum by (regla) (increase(agente_injection_detectado_total{{{SERVICIO}}}[$__range]))",
-                    "legendFormat": "{{regla}}",
+                    "expr": "sum by (origen, regla) "
+                    f"(increase(agente_injection_detectado_total{{{SERVICIO}}}[$__range]))",
+                    "legendFormat": "{{origen}} · {{regla}}",
                     "instant": True,
                 }
             ],

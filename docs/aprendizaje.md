@@ -10,7 +10,7 @@ Esta guía es para ti, John. La idea es que puedas explicar cada decisión en un
 | `agente.py` | El bucle: pregunta al modelo; si pide herramientas, las ejecuta y vuelve a preguntar; para cuando el modelo responde o se acaban los pasos. |
 | `proveedores/` | Interfaz común (`base.py`) y el modelo simulado. Cambiar de modelo = cambiar `PROVEEDOR`. |
 | `herramientas.py` | Las 5 herramientas con su esquema JSON. `crear_pedido` es una transacción (`BEGIN IMMEDIATE`): o se hace todo o nada. |
-| `seguridad.py` | Reglas contra prompt injection antes de llamar al modelo. |
+| `seguridad.py` | Reglas contra prompt injection, directa (lo que escribe el usuario) e indirecta (lo que devuelven las herramientas), con defensas contra trucos de evasión. Ver [owasp-llm.md](owasp-llm.md). |
 | `fallas.py` | Inyección de fallas para practicar caos. |
 | `costos.py` + `costos.toml` | Convierte tokens en dólares. |
 | `telemetria.py` | Configura OpenTelemetry y define las métricas. |
