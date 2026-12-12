@@ -66,6 +66,10 @@ jobs:
     needs: calidad
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      # Una llave de prueba (no es un secreto): ejercita la autenticación de /chat de
+      # punta a punta. La prueba de humo verifica el 401 sin ella.
+      AGENTE_LLAVE: llave-de-prueba-del-ci
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -113,6 +117,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
+      AGENTE_LLAVE: llave-de-prueba-del-ci
       K3D_VERSION: v5.9.0
       # Del archivo checksums.txt de la release.
       K3D_SHA256: 06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0

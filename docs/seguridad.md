@@ -73,11 +73,39 @@ echo "${TRIVY_SHA256}  trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" | sha256sum -c
 
 Si alguien reemplaza el archivo, el hash no coincide y el job se detiene antes de ejecutarlo. Menos acciones de terceros también es menos superficie de ataque: el workflow de release solo usa acciones de la organización `actions` de GitHub.
 
-## 7. Licencia
+## 7. Llave de API y límite de peticiones en `/chat`
+
+Con Claude, cada `/chat` cuesta dinero. Si el agente queda expuesto sin protección, cualquiera que encuentre el puerto puede vaciar tu saldo (en inglés lo llaman *denial of wallet*). `app/acceso.py` pone dos barreras antes de que la petición llegue al modelo:
+
+| Barrera | Variable | Qué responde |
+|---|---|---|
+| Llave de API | `AGENTE_LLAVE` en `.env` (en el agente, `AGENTE_LLAVES`, que acepta varias separadas por comas) | `401` sin llave o con una llave incorrecta |
+| Límite por cliente | `LIMITE_POR_MINUTO` | `429` con el header `Retry-After` |
+
+```bash
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"   # genera una llave
+curl -X POST http://127.0.0.1:8010/chat -H "Authorization: Bearer $AGENTE_LLAVE" \
+  -H 'Content-Type: application/json' -d '{"mensaje":"hola"}'
+```
+
+Cómo funciona por dentro:
+
+- **Token bucket.** Cada cliente tiene un balde con `LIMITE_POR_MINUTO` fichas que se rellena a ese mismo ritmo; cada petición gasta una. Permite ráfagas cortas (un usuario que pregunta tres cosas seguidas) pero no un abuso sostenido. Con `LIMITE_POR_MINUTO=5`: `200 200 200 200 200 429 429 429`.
+- **Por llave, no por IP.** Detrás de un proxy o un Ingress todas las peticiones llegan desde la misma IP; la llave sí identifica al cliente. Sin llaves configuradas, el límite es por IP.
+- **`hmac.compare_digest`** compara la llave en tiempo constante: un atacante no puede adivinarla letra por letra midiendo cuánto tarda la respuesta.
+- **Varias llaves a la vez** para rotarlas sin cortar el servicio: agregas la nueva, actualizas los clientes y quitas la vieja.
+- **Se rechaza antes de leer el cuerpo**, así que un 401 no cuesta ni la validación del JSON, y nunca llega al modelo.
+- **Telemetría:** `agente_solicitudes_rechazadas_total{motivo="sin_llave|llave_invalida|limite"}`. No cuenta en el SLO de errores: rechazar a quien no tiene permiso es el comportamiento correcto.
+- `/salud` y `/metrics` no piden llave: los usan las probes de Kubernetes y Prometheus.
+
+Las dos barreras vienen **apagadas por defecto**, porque Compose solo escucha en `127.0.0.1` y las pruebas de carga envían muchas peticiones desde una sola IP. El CI sí las prueba: corre la prueba de humo con una llave y verifica el `401` sin ella. Si arrancas con `PROVEEDOR=claude` sin llave, el agente lo advierte en sus logs. En la fase 4, con el agente en internet, son obligatorias.
+
+**Límite conocido:** el balde vive en la memoria del proceso. Con dos réplicas del agente, cada una cuenta por su lado (el límite real se duplica). La solución sería un contador compartido, como Redis, o hacerlo en el Ingress.
+
+## 8. Licencia
 
 El repositorio usa la licencia [MIT](../LICENSE). Sin un archivo de licencia, el código es "todos los derechos reservados" por defecto: nadie puede reutilizarlo legalmente aunque sea público. Con MIT cualquiera puede usarlo, modificarlo y redistribuirlo, siempre que conserve el aviso de copyright.
 
 ## Lo que viene
 
 - Imágenes por digest también en `compose.yaml`.
-- Llave de API y límite de peticiones en `/chat`, para que nadie gaste tus créditos de Claude.
