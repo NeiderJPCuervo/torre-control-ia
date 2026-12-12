@@ -43,11 +43,31 @@ updates:
     commit-message:
       prefix: deps
 
-  # Imagen base de Python de los Dockerfile.
+  # Librerías de la consola web (package.json y package-lock.json).
+  - package-ecosystem: npm
+    directory: /consola
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: America/Bogota
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      react:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+      desarrollo:
+        dependency-type: development
+    commit-message:
+      prefix: deps
+
+  # Imágenes base de los Dockerfile (Python; Node y nginx en la consola).
   - package-ecosystem: docker
     directories:
       - /agente
       - /evaluador
+      - /consola
     schedule:
       interval: weekly
       day: monday

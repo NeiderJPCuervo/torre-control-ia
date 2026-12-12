@@ -35,6 +35,16 @@ Haz una tarea por rama y abre un PR para cada una: así el historial de GitHub m
   - [ ] Publicar la primera versión (`v0.1.0`) y hacer públicos los paquetes de GHCR.
 - [x] **Llave de API y límite de peticiones en `/chat`** (`AGENTE_LLAVE`, `LIMITE_POR_MINUTO`): 401 y 429 antes de llegar al modelo, con métrica de rechazos. Probado en el CI. Ver [seguridad.md](seguridad.md), sección 7.
 
+## Vitrina: consola web propia
+
+Una interfaz propia, más allá de Grafana, para mostrar la Torre en el portafolio. Un PR por paso.
+
+- [x] **Chat con telemetría** (`consola/`): React + Vite + TypeScript, servida por nginx sin privilegios con CSP estricta y disco de solo lectura. nginx solo reenvía `/api/chat` y `/api/salud` al agente. Cada respuesta muestra herramientas, tokens, costo, latencia y un enlace a su traza en Grafana. Pruebas con Vitest y job propio en el CI.
+- [ ] **Paneles en vivo:** señales doradas con minigráficas, presupuesto de error, guardián, gasto frente al tope y la cascada de la traza (endpoint de resumen en el agente que consulta Prometheus).
+- [ ] **Consola en Kubernetes y en el release:** manifiestos en `deploy/k8s/`, imagen en GHCR con Trivy y SBOM.
+- [ ] **Grafana rediseñado:** colores con significado fijo, minigráficas, variables de proveedor y modelo, anotaciones de game day y un tablero de guardián y SLO.
+- [ ] **Modo demo** con datos grabados en GitHub Pages, sin servidor ni costo de API.
+
 ## Fase 4: nube con infraestructura como código (semanas 10 a 12)
 
 - [ ] Elegir dónde (verifícalo tú, las ofertas cambian): Oracle Cloud Always Free (ARM), Azure for Students o los créditos del GitHub Student Pack. Crear la cuenta lo haces tú.

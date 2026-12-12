@@ -63,6 +63,28 @@ services:
     mem_limit: 256m
     restart: unless-stopped
 
+  # Consola web (React + nginx): chat con el agente y la telemetría de cada respuesta.
+  # nginx reenvía /api/chat y /api/salud al agente; nada más del agente queda expuesto.
+  consola:
+    build: ./consola
+    image: torre-control-ia/consola:local
+    ports:
+      - "127.0.0.1:${CONSOLA_PUERTO:-8030}:8080"
+    depends_on:
+      agente:
+        condition: service_healthy
+    # Sistema de archivos de solo lectura: nginx solo escribe en estas dos carpetas en RAM.
+    read_only: true
+    volumes:
+      - type: tmpfs # caché y pid de nginx
+        target: /tmp
+      - type: tmpfs # la config que genera envsubst al arrancar (nginx corre como el usuario 101)
+        target: /etc/nginx/conf.d
+        tmpfs:
+          mode: 01777
+    mem_limit: 64m
+    restart: unless-stopped
+
   # Puntúa cada minuto las respuestas nuevas del agente (las lee de Loki) y publica
   # métricas de calidad. Ver evaluador/app/main.py.
   evaluador:

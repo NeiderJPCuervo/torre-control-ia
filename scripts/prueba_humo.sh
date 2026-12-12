@@ -9,6 +9,7 @@ AGENTE="http://127.0.0.1:${AGENTE_PUERTO:-8010}"
 GRAFANA="http://127.0.0.1:3000"
 PROMETHEUS="http://127.0.0.1:9090"
 RECEPTOR="http://127.0.0.1:${RECEPTOR_PUERTO:-8020}"
+CONSOLA="http://127.0.0.1:${CONSOLA_PUERTO:-8030}"
 
 ok() { printf '  \033[32m✔\033[0m %s\n' "$1"; }
 falla() { printf '  \033[31m✘\033[0m %s\n' "$1"; exit 1; }
@@ -43,6 +44,21 @@ trace_id=$(echo "$respuesta" | sed -E 's/.*"trace_id":"([0-9a-f]{32})".*/\1/')
 
 curl -sf "$AGENTE/metrics" | grep -q '^agente_solicitudes_total' && ok "/metrics expone métricas" \
   || falla "/metrics sin agente_solicitudes_total"
+
+# La consola web todavía no está en Kubernetes: solo se prueba con compose.
+if [[ ${HUMO_ENTORNO:-compose} == compose ]]; then
+  echo "Consola"
+  curl -sfI "$CONSOLA/" | grep -qi "^content-security-policy: default-src 'self'" \
+    && ok "sirve la página con su política de seguridad (CSP)" || falla "la consola no responde en $CONSOLA"
+  curl -sf "$CONSOLA/api/salud" | grep -q '"estado":"ok"' && ok "/api/salud llega al agente" \
+    || falla "nginx no reenvía /api/salud"
+  curl -sf -X POST "$CONSOLA/api/chat" -H 'Content-Type: application/json' -H "Authorization: Bearer $LLAVE" \
+    -d '{"mensaje":"¿Hay taladro percutor?"}' | grep -q '"consultar_stock"' && ok "/api/chat llega al agente" \
+    || falla "nginx no reenvía /api/chat"
+  estado=$(curl -s -o /dev/null -w '%{http_code}' "$CONSOLA/api/metrics")
+  [[ $estado == 404 ]] && ok "el resto del agente no queda expuesto (/api/metrics: 404)" \
+    || falla "/api/metrics respondió $estado"
+fi
 
 echo "Telemetría"
 hay_metrica() {

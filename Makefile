@@ -32,9 +32,15 @@ PROVEEDOR_ACTUAL = $${PROVEEDOR:-$$(docker compose exec -T agente printenv PROVE
 dashboards: ## Regenera los dashboards JSON desde observabilidad/grafana/generar.py
 	python3 observabilidad/grafana/generar.py
 
-arriba: ## Levanta agente + observabilidad
+consola: ## Consola web con recarga en vivo (Vite) contra el agente de make arriba
+	cd consola && npm ci --no-audit --no-fund && npm run dev
+
+consola-pruebas: ## Lint, tipos y pruebas de la consola web (lo mismo que el CI)
+	cd consola && npm ci --no-audit --no-fund && npm run verificar
+
+arriba: ## Levanta agente + observabilidad + consola web
 	PROVEEDOR=$(PROVEEDOR_ACTUAL) docker compose up -d --build --wait
-	@echo "Agente: http://127.0.0.1:8010/docs   Grafana: http://127.0.0.1:3000"
+	@echo "Consola: http://127.0.0.1:8030   Agente: http://127.0.0.1:8010/docs   Grafana: http://127.0.0.1:3000"
 
 trafico: ## Carga con Locust: 2 min, perfil normal (SEGUNDOS=300, PERFIL=pico|ataque, USUARIOS=10)
 	@# --no-deps: sin él, compose recrea el agente con la config por defecto y borra lo que puso make caos.
@@ -142,4 +148,4 @@ abajo: ## Apaga todo (los datos de observabilidad se conservan)
 limpiar: ## Apaga todo y borra los datos de observabilidad
 	docker compose down -v
 
-.PHONY: ayuda venv pruebas evals dashboards arriba trafico pico ataque locust comparar ollama ollama-apagar claude humo caos lento calma alertas alerta-prueba telegram-chat k8s-arriba k8s-estado k8s-humo k8s-validar k8s-abajo abajo limpiar
+.PHONY: ayuda venv pruebas evals dashboards consola consola-pruebas arriba trafico pico ataque locust comparar ollama ollama-apagar claude humo caos lento calma alertas alerta-prueba telegram-chat k8s-arriba k8s-estado k8s-humo k8s-validar k8s-abajo abajo limpiar
