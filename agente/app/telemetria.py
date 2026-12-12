@@ -168,6 +168,10 @@ class Instrumentos:
             description="Duración de cada herramienta",
             explicit_bucket_boundaries_advisory=[0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1],
         )
+        self.rechazos = meter.create_counter(
+            "agente.solicitudes.rechazadas",
+            description="Peticiones a /chat rechazadas antes de llegar al agente (sin_llave, llave_invalida, limite)",
+        )
         self.injection = meter.create_counter(
             "agente.injection.detectado", description="Intentos de prompt injection bloqueados, por regla"
         )

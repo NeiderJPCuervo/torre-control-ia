@@ -41,6 +41,11 @@ spec:
             - secretRef:
                 name: agente-secretos
                 optional: true
+            # AGENTE_LLAVES: las llaves que exige /chat (app/acceso.py). `make k8s-arriba`
+            # lo crea desde AGENTE_LLAVE si la tienes en .env o en el entorno.
+            - secretRef:
+                name: agente-acceso
+                optional: true
           # El agente responde en /salud cuando ya puede atender. Si deja de hacerlo
           # 3 veces seguidas, Kubernetes lo saca del Service (readiness) y, si sigue
           # así, lo reinicia (liveness).

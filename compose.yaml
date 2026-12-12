@@ -31,6 +31,10 @@ services:
       GUARDIAN_MAX_ERRORES: ${GUARDIAN_MAX_ERRORES:-0.25}
       GUARDIAN_LATENCIA_S: ${GUARDIAN_LATENCIA_S:-3}
       GUARDIAN_ENFRIAMIENTO_S: ${GUARDIAN_ENFRIAMIENTO_S:-300}
+      # Control de acceso a /chat (app/acceso.py): vacíos = apagado, como corresponde a
+      # un puerto que solo escucha en 127.0.0.1. Pon AGENTE_LLAVE en .env para probarlo.
+      AGENTE_LLAVES: ${AGENTE_LLAVE:-}
+      LIMITE_POR_MINUTO: ${LIMITE_POR_MINUTO:-0}
       FALLA_HERRAMIENTA: ${FALLA_HERRAMIENTA:-0}
       FALLA_LLM: ${FALLA_LLM:-0}
       FALLA_CALIDAD: ${FALLA_CALIDAD:-0}
@@ -155,6 +159,7 @@ services:
     environment:
       PERFIL: ${PERFIL:-normal}
       SEGUNDOS: ${SEGUNDOS:-120}
+      AGENTE_LLAVE: ${AGENTE_LLAVE:-}
     volumes:
       - ./carga:/mnt/carga:ro
     depends_on:
@@ -170,6 +175,7 @@ services:
     environment:
       PERFIL: ${PERFIL:-normal}
       SEGUNDOS: ${SEGUNDOS:-120}
+      AGENTE_LLAVE: ${AGENTE_LLAVE:-}
     ports:
       - "127.0.0.1:8089:8089"
     volumes:

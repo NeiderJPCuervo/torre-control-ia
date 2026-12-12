@@ -73,6 +73,10 @@ class Config:
     guardian_latencia_s: float = 3.0
     # Segundos en el escalón de abajo antes de volver a probar el de arriba.
     guardian_enfriamiento_s: float = 300.0
+    # Control de acceso a /chat (ver app/acceso.py). Apagado por defecto: el entorno local
+    # solo escucha en 127.0.0.1. Enciéndelo en cualquier otro despliegue.
+    llaves: tuple[str, ...] = ()
+    limite_por_minuto: int = 0
 
     @classmethod
     def desde_entorno(cls) -> Config:
@@ -100,4 +104,6 @@ class Config:
             guardian_max_errores=_float("GUARDIAN_MAX_ERRORES", cls.guardian_max_errores),
             guardian_latencia_s=_float("GUARDIAN_LATENCIA_S", cls.guardian_latencia_s),
             guardian_enfriamiento_s=_float("GUARDIAN_ENFRIAMIENTO_S", cls.guardian_enfriamiento_s),
+            llaves=tuple(llave.strip() for llave in os.getenv("AGENTE_LLAVES", "").split(",") if llave.strip()),
+            limite_por_minuto=_int("LIMITE_POR_MINUTO", 0) or 0,
         )
