@@ -114,7 +114,7 @@ services:
   # Recibe las notificaciones de Grafana (webhook) y las escribe en su log.
   # Sirve para probar las alertas sin cuentas: docker compose logs -f receptor-alertas
   receptor-alertas:
-    image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    image: python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
     command: ["python", "-u", "/scripts/receptor_alertas.py", "--puerto", "8080"]
     user: "65534:65534" # nobody: no necesita root
     volumes:
