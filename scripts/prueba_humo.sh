@@ -70,7 +70,7 @@ if [[ ${HUMO_ENTORNO:-compose} == k8s ]]; then
   # En Kubernetes no hay red de compose: Locust corre en Docker contra el puerto publicado.
   carga() {
     docker run --rm --network host -v "$PWD/carga:/mnt/carga:ro" -e PERFIL=ataque -e SEGUNDOS=20 -e AGENTE_LLAVE \
-      locustio/locust:2.48.0 -f /mnt/carga/locustfile.py --headless --only-summary \
+      locustio/locust:2.48.0@sha256:9dd87640cce4fb863828f2a0c743edc8165ad5e13a1690f7ba2a71fc4c9e1081 -f /mnt/carga/locustfile.py --headless --only-summary \
       -u 3 -r 1 -t 20s --host "$AGENTE"
   }
 else

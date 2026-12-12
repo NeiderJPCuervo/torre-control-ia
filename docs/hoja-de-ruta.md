@@ -26,7 +26,7 @@ Haz una tarea por rama y abre un PR para cada una: así el historial de GitHub m
 
 ## Fase 3: Kubernetes y cadena de suministro (semanas 7 a 9)
 
-- [x] **Seguridad básica del repositorio:** licencia MIT, acciones fijadas por SHA, imagen base por digest, zizmor en el CI y Dependabot con `cooldown`. Ver [docs/seguridad.md](seguridad.md).
+- [x] **Seguridad básica del repositorio:** licencia MIT, acciones fijadas por SHA, imágenes de terceros por digest (Dockerfile, `compose.yaml` y Kubernetes), zizmor en el CI y Dependabot con `cooldown`. Ver [docs/seguridad.md](seguridad.md).
 - [x] **k3d local** (`make k8s-arriba`), en modo simulado para que quepa en la RAM.
 - [x] **`deploy/k8s/` con Kustomize:** Deployment, Service, ConfigMap, probes (`/salud`), límites de recursos, Pod Security `restricted` y disco de solo lectura. Validado con `kubeconform` y con una prueba de humo en un clúster k3d real en cada PR. Ver [kubernetes.md](kubernetes.md).
 - [ ] Observabilidad separada en componentes (OTel Collector, Prometheus, Tempo, Loki, Grafana) o con el chart `k8s-monitoring` de Grafana.

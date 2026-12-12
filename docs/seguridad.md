@@ -49,13 +49,15 @@ Decisiones:
 - **Grupos.** Los paquetes de OpenTelemetry se publican juntos y deben ir en la misma versión, así que llegan en un solo PR. Lo mismo las herramientas de desarrollo y las acciones.
 - **Tú decides.** Cada PR de Dependabot pasa por el CI completo (pruebas y prueba de humo). Si está verde y el changelog no trae sorpresas, lo fusionas.
 
-## 5. Imagen base por digest
+## 5. Imágenes por digest
 
 ```dockerfile
 FROM python:3.12-slim@sha256:5b5fe805...
 ```
 
 Es la misma idea que el SHA de las acciones, pero para contenedores. La etiqueta `3.12-slim` se mueve cada vez que sale un parche de Python o de Debian; el digest `sha256:...` identifica un contenido exacto. Así, construir hoy o dentro de un mes da la misma imagen, y un cambio de base llega como un PR de Dependabot que pasa por el CI, no como una sorpresa en el siguiente `docker build`.
+
+Lo mismo vale para todas las imágenes de terceros: `compose.yaml` (otel-lgtm, Ollama, Locust y Python), los manifiestos de Kubernetes y el nodo de k3s. Dependabot (ecosistema `docker-compose`) actualiza los de `compose.yaml`.
 
 Para averiguar el digest de una etiqueta:
 
@@ -106,6 +108,3 @@ Las dos barreras vienen **apagadas por defecto**, porque Compose solo escucha en
 
 El repositorio usa la licencia [MIT](../LICENSE). Sin un archivo de licencia, el código es "todos los derechos reservados" por defecto: nadie puede reutilizarlo legalmente aunque sea público. Con MIT cualquiera puede usarlo, modificarlo y redistribuirlo, siempre que conserve el aviso de copyright.
 
-## Lo que viene
-
-- Imágenes por digest también en `compose.yaml`.
