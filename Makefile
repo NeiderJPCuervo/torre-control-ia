@@ -99,6 +99,22 @@ claude: ## API de Claude: usa PROVEEDOR=claude (necesita ANTHROPIC_API_KEY en .e
 	PROVEEDOR=claude docker compose up -d --wait agente
 	@echo "El agente usa Claude. Cada respuesta cuesta dinero: 'make calma' vuelve al simulado."
 
+# Guarda FERRETERIA_CARPETA en .env: así make caos, make claude, make calma y los demás siguen
+# usando tu inventario real hasta que corras make ejemplo.
+ferreteria: ## Conecta el agente a tu inventario real en solo lectura (CARPETA=carpeta de ferreteria.db)
+	@test -n "$(CARPETA)" || { echo "Uso: make ferreteria CARPETA=/ruta/a/la/carpeta/donde/está/ferreteria.db"; exit 1; }
+	@carpeta=$$(cd "$(CARPETA)" 2>/dev/null && pwd) && test -f "$$carpeta/ferreteria.db" || \
+		{ echo "No encuentro ferreteria.db en $(CARPETA). Es la carpeta desde donde abres ferreteria_gui.py."; exit 1; }; \
+	touch .env && sed -i '/^FERRETERIA_CARPETA=/d' .env && echo "FERRETERIA_CARPETA=$$carpeta" >> .env && \
+	echo "Guardé FERRETERIA_CARPETA=$$carpeta en .env."
+	PROVEEDOR=$(PROVEEDOR_ACTUAL) docker compose up -d --wait agente
+	@echo "El agente lee tu inventario real en solo lectura. Pregúntale '¿cuánto vendí hoy?' en http://127.0.0.1:8030"
+	@echo "'make ejemplo' vuelve a la base de ejemplo."
+
+ejemplo: ## Vuelve a la base de ejemplo (quita FERRETERIA_CARPETA de .env)
+	@touch .env && sed -i '/^FERRETERIA_CARPETA=/d' .env
+	PROVEEDOR=$(PROVEEDOR_ACTUAL) docker compose up -d --wait agente
+
 calma: ## Quita fallas, lentitud y mala calidad, y vuelve al proveedor simulado
 	PROVEEDOR=simulado docker compose up -d --wait agente
 

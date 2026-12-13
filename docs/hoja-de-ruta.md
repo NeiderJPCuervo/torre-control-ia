@@ -45,6 +45,11 @@ Una interfaz propia, más allá de Grafana, para mostrar la Torre en el portafol
 - [x] **Grafana rediseñado** (`observabilidad/grafana/generar.py`): la paleta de la consola con significado fijo (verde bien, ámbar cuidado, rojo mal, violeta seguridad), indicadores con minigráfica, variables de proveedor y modelo, anotaciones de cada arranque del agente (pasos del game day) y de cada cambio del guardián, top 5 de herramientas, ejes separados para segundos y pasos, y ningún "No data". Tablero nuevo **Guardián y SLO** con medidores de los tres SLO, error budget, burn rate con los umbrales de las alertas y la escalera del guardián; las alertas de burn rate y de guardián enlazan a él. `generar.py` falla si una alerta enlaza un panel que no existe.
 - [x] **Modo demo** ([docs/demo.md](demo.md)): la consola compilada con datos grabados de un simulacro real (`scripts/grabar_demo.py`). Las preguntas grabadas, con telemetría y cascada, los paneles en bucle (tráfico, caos y calma) y las capturas de Grafana. Es una página estática, sin servidor ni costo de API. `.github/workflows/demo.yml` la publica en GitHub Pages cuando actives Pages y la variable `PUBLICAR_DEMO`.
 
+## El negocio real
+
+- [x] **Inventario real en solo lectura** ([guía](ferreteria-real.md), [ADR 0006](adr/0006-inventario-real-solo-lectura.md)): `make ferreteria CARPETA=...` conecta el agente a la base de Sistema-de-Inventario-Ferre. Docker `:ro`, SQLite `mode=ro` y sin `crear_pedido`. Tres herramientas del dueño (ventas por periodo, lo más vendido y valor del inventario) que solo existen con la base real, sin nombres de clientes. Probado con el esquema exacto de la app y en Docker como usuario sin privilegios.
+  - [ ] Probarlo con tu `ferreteria.db` y anotar qué preguntas te faltan.
+
 ## Fase 4: nube con infraestructura como código (semanas 10 a 12)
 
 - [ ] Elegir dónde (verifícalo tú, las ofertas cambian): Oracle Cloud Always Free (ARM), Azure for Students o los créditos del GitHub Student Pack. Crear la cuenta lo haces tú.

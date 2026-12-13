@@ -20,7 +20,7 @@ from .acceso import Acceso
 from .agente import Agente
 from .config import Config
 from .costos import TablaCostos
-from .datos import asegurar_base
+from .datos import asegurar_base, verificar_base
 from .fallas import Fallas
 from .guardian import Guardian, crear_guardian
 from .herramientas import Herramientas
@@ -37,7 +37,10 @@ telemetria.configurar()
 async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
     config = Config.desde_entorno()
     azar = random.Random(config.semilla)
-    asegurar_base(config.db_ruta)
+    if config.db_solo_lectura:
+        verificar_base(config.db_ruta)  # la base real: se revisa, nunca se crea ni se siembra
+    else:
+        asegurar_base(config.db_ruta)
     app.state.config = config
     guardian = crear_guardian(config, azar)
     app.state.acceso = Acceso(config.llaves, config.limite_por_minuto)
@@ -46,7 +49,7 @@ async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
     app.state.agente = Agente(
         config=config,
         proveedor=guardian.principal,
-        herramientas=Herramientas(config.db_ruta),
+        herramientas=Herramientas(config.db_ruta, config.db_solo_lectura),
         costos=TablaCostos.desde_archivo(config.costos_ruta),
         fallas=Fallas(config.falla_herramienta, config.falla_llm, azar),
         guardian=guardian,
@@ -74,12 +77,15 @@ def anunciar_arranque(config: Config, guardian: Guardian) -> None:
     detalle = "fallas: " + ", ".join(partes) if partes else "sin fallas inyectadas"
     modelo = guardian.principal.modelo
     quien = config.proveedor if modelo == config.proveedor else f"{config.proveedor} ({modelo})"
+    if config.db_solo_lectura:
+        detalle += "; inventario real en solo lectura"
     log.info(
         "Agente arrancó con %s; %s.",
         quien,
         detalle,
         extra={
             "evento": "arranque",
+            "datos": "real" if config.db_solo_lectura else "ejemplo",
             "proveedor": config.proveedor,
             "modelo": modelo,
             "game_day": bool(partes),

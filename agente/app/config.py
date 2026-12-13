@@ -31,6 +31,9 @@ def _bool(nombre: str) -> bool:
 class Config:
     proveedor: str = "simulado"
     db_ruta: Path = RAIZ_AGENTE / "datos" / "ferreteria.db"
+    # true = db_ruta es la base real de la app de inventario: el agente solo la lee, no
+    # la crea ni le agrega datos de ejemplo, y no ofrece crear pedidos.
+    db_solo_lectura: bool = False
     costos_ruta: Path = RAIZ_AGENTE / "costos.toml"
     max_pasos: int = 5
     # Inyección de fallas (0.0 a 1.0): probabilidad de que falle cada llamada.
@@ -91,7 +94,9 @@ class Config:
     def desde_entorno(cls) -> Config:
         return cls(
             proveedor=os.getenv("PROVEEDOR", cls.proveedor).strip().lower(),
-            db_ruta=Path(os.getenv("DB_RUTA", str(cls.db_ruta))),
+            # "or": compose pasa DB_RUTA vacía cuando no hay base real configurada.
+            db_ruta=Path(os.getenv("DB_RUTA", "").strip() or cls.db_ruta),
+            db_solo_lectura=_bool("DB_SOLO_LECTURA"),
             costos_ruta=Path(os.getenv("COSTOS_RUTA", str(cls.costos_ruta))),
             max_pasos=_int("MAX_PASOS", cls.max_pasos) or cls.max_pasos,
             falla_herramienta=_float("FALLA_HERRAMIENTA", cls.falla_herramienta),

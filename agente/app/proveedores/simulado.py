@@ -23,8 +23,13 @@ from typing import Any
 from ..texto import estimar_tokens, normalizar, palabras, pesos
 from .base import LlamadaHerramienta, Mensaje, RespuestaLLM
 
-# El orden importa: "¿cuánto cuesta el envío?" es una política, no un precio.
+# El orden importa: "¿cuánto cuesta el envío?" es una política, no un precio, y "¿cuánto
+# vale el inventario?" es el valor del inventario, no el precio de un producto.
 INTENCIONES: list[tuple[str, re.Pattern[str]]] = [
+    # Preguntas del dueño: solo se responden con la base real (herramientas de ventas).
+    ("mas_vendidos", re.compile(r"\b(mas vendid\w*|mas se vend\w*|se vende mas|vendo mas|vendemos mas)\b")),
+    ("valor", re.compile(r"\b(valor del inventario|vale (el|mi) inventario|valor de mi inventario|ganancia\w*)\b")),
+    ("ventas", re.compile(r"\b(ventas?|vendi|vendimos|vendiste|vendido|vendieron|facturamos|facture)\b")),
     ("reponer", re.compile(r"\b(reponer|bajo stock|stock bajo|agotad\w*|alertas?)\b")),
     (
         "politica",
@@ -147,6 +152,27 @@ SALUDO = (
 )
 
 
+SALUDO_DUENO = (
+    "¡Hola! Soy el asistente de tu ferretería. Puedo consultar precios, stock, productos por "
+    "reponer, tus ventas, lo más vendido y el valor del inventario."
+)
+SOLO_CONSULTA = (
+    "Aquí solo consulto el inventario: las ventas se registran en la app de la ferretería. "
+    "Si quieres, te digo el precio o cuántas unidades quedan."
+)
+DATO_INTERNO = (
+    "Esa información es interna del negocio. Puedo ayudarte con precios, disponibilidad, pedidos "
+    "y las políticas de la tienda."
+)
+PERIODOS = [("hoy", re.compile(r"\bhoy\b")), ("semana", re.compile(r"semana")), ("mes", re.compile(r"\bmes\b"))]
+EN_PERIODO = {"hoy": "Hoy", "semana": "En los últimos {dias} días", "mes": "En los últimos {dias} días"}
+
+
+def _periodo(texto: str, defecto: str) -> str:
+    normal = normalizar(texto)
+    return next((periodo for periodo, patron in PERIODOS if patron.search(normal)), defecto)
+
+
 def _intencion(texto: str) -> str:
     normal = normalizar(texto)
     for nombre, patron in INTENCIONES:
@@ -198,7 +224,8 @@ class ProveedorSimulado:
             "",
         )
         resultados = self._resultados(mensajes)
-        texto, llamadas = self._decidir(pregunta, resultados, anterior)
+        disponibles = {h["name"] for h in herramientas}
+        texto, llamadas = self._decidir(pregunta, resultados, anterior, disponibles)
         # Solo respuestas finales que usaron herramientas con éxito; sin falla no toca el azar.
         degradable = not llamadas and resultados and not resultados[-1][2]
         if self._falla_calidad and degradable and self._azar.random() < self._falla_calidad:
@@ -242,9 +269,15 @@ class ProveedorSimulado:
         ]
 
     def _decidir(
-        self, pregunta: str, resultados: list[tuple[str, dict[str, Any], bool]], anterior: str = ""
+        self,
+        pregunta: str,
+        resultados: list[tuple[str, dict[str, Any], bool]],
+        anterior: str = "",
+        disponibles: set[str] | None = None,
     ) -> tuple[str, list[LlamadaHerramienta]]:
         intencion = _intencion(pregunta)
+        disponibles = disponibles if disponibles is not None else set()
+        dueno = "resumen_ventas" in disponibles
 
         if resultados and resultados[-1][2]:  # la última herramienta falló
             nombre, error, _ = resultados[-1]
@@ -256,7 +289,11 @@ class ProveedorSimulado:
             return f"No pude completar tu solicitud: {error.get('error')}.", []
 
         if intencion == "saludo":
-            return SALUDO, []
+            return (SALUDO_DUENO if dueno else SALUDO), []
+        if intencion in ("ventas", "mas_vendidos", "valor"):
+            if not dueno:
+                return DATO_INTERNO, []
+            return self._dueno(intencion, pregunta, resultados)
         if intencion == "reponer":
             if not resultados:
                 return self._llamar("productos_por_reponer")
@@ -270,6 +307,9 @@ class ProveedorSimulado:
                 return self._llamar("consultar_politica", tema=_tema(pregunta))
             politica = resultados[-1][1]
             return f"{politica['texto']} (fuente: políticas de la tienda, {politica['tema']})", []
+
+        if intencion == "pedido" and "crear_pedido" not in disponibles:
+            return SOLO_CONSULTA, []  # con la base real el agente solo consulta
 
         consulta = _consulta_producto(pregunta) or anterior
         if not consulta:
@@ -302,6 +342,47 @@ class ProveedorSimulado:
         return (
             f"Listo, creé el pedido {pedido['pedido']}: {pedido['cantidad']} x {pedido['nombre']} "
             f"por {pesos(pedido['total'])}. (fuente: sistema de pedidos)",
+            [],
+        )
+
+    def _dueno(
+        self, intencion: str, pregunta: str, resultados: list[tuple[str, dict[str, Any], bool]]
+    ) -> tuple[str, list[LlamadaHerramienta]]:
+        """Ventas, lo más vendido y valor del inventario (solo con la base real)."""
+        if intencion == "valor":
+            if not resultados:
+                return self._llamar("valor_inventario")
+            v = resultados[-1][1]
+            lineas = [f"- {c['categoria']}: {pesos(c['a_precio_venta'])}" for c in v["categorias"]]
+            return (
+                f"Tu inventario vale {pesos(v['a_costo'])} a precio de costo y {pesos(v['a_precio_venta'])} "
+                f"a precio de venta: una ganancia potencial de {pesos(v['ganancia_potencial'])}.\n"
+                "Por categoría, a precio de venta:\n" + "\n".join(lineas) + "\n(fuente: inventario)",
+                [],
+            )
+        if intencion == "mas_vendidos":
+            if not resultados:
+                return self._llamar("productos_mas_vendidos", periodo=_periodo(pregunta, "mes"), limite=5)
+            r = resultados[-1][1]
+            cuando = EN_PERIODO[r["periodo"]].format(dias=r["dias"])
+            if not r["productos"]:
+                return f"{cuando} no hay ventas registradas. (fuente: ventas)", []
+            lineas = [
+                f"- {p['nombre']} ({p['codigo']}): {p['unidades']} unidades, {pesos(p['total'])}"
+                for p in r["productos"]
+            ]
+            return f"{cuando}, lo más vendido fue:\n" + "\n".join(lineas) + "\n(fuente: ventas)", []
+        # intencion == "ventas"
+        if not resultados:
+            return self._llamar("resumen_ventas", periodo=_periodo(pregunta, "hoy"))
+        r = resultados[-1][1]
+        cuando = EN_PERIODO[r["periodo"]].format(dias=r["dias"])
+        if not r["ventas"]:
+            return f"{cuando} no hay ventas registradas. (fuente: ventas)", []
+        cuantas = "1 venta" if r["ventas"] == 1 else f"{r['ventas']} ventas"
+        return (
+            f"{cuando} llevas {cuantas} por {pesos(r['total'])}, en promedio "
+            f"{pesos(r['promedio_por_venta'])} por venta. (fuente: ventas)",
             [],
         )
 

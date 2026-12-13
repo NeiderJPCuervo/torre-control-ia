@@ -164,6 +164,8 @@ Detalle en [docs/arquitectura.md](docs/arquitectura.md). Decisiones en [docs/adr
 
 **Modelo de pago con Claude** ([ADR 0004](docs/adr/0004-claude-api.md)): pon tu `ANTHROPIC_API_KEY` en `.env` y corre `make claude`. El dashboard de costos muestra lo que factura Anthropic, con la caché del prompt incluida, y cada span `chat` dice cuántos tokens fueron razonamiento. Cada respuesta cuesta dinero: calcula el gasto antes de una prueba de carga. El **modo guardián** cuida el bolsillo y el SLO: al 80 % del tope de gasto diario (`TOPE_DIARIO_USD`, 1 USD por defecto) pasa de Opus a Haiku, al 100 % al simulado, y si un modelo falla o se pone lento baja un escalón solo. Cada cambio avisa por Telegram. `make calma` vuelve al simulado.
 
+**Tu inventario real** ([guía](docs/ferreteria-real.md), [ADR 0006](docs/adr/0006-inventario-real-solo-lectura.md)): `make ferreteria CARPETA=...` conecta el agente a la base de [Sistema-de-Inventario-Ferre](https://github.com/NeiderJPCuervo/Sistema-de-Inventario-Ferre), la app de escritorio con la que se maneja la ferretería. Lee en solo lectura (Docker `:ro`, SQLite `mode=ro` y sin `crear_pedido`) y suma tres preguntas del dueño: cuánto vendió hoy, en la semana o en el mes, lo más vendido y cuánto vale el inventario. Los nombres de los clientes nunca salen de la base. `make ejemplo` vuelve a los datos de ejemplo.
+
 - **LLM simulado por defecto** ([ADR 0002](docs/adr/0002-llm-simulado-por-defecto.md)): se comporta como un modelo real para la plataforma (pasos, latencia con colas lentas, tokens que crecen), pero no cuesta dinero ni RAM.
 - **¿Por qué no Langfuse?** ([ADR 0001](docs/adr/0001-construir-vs-usar.md)): el objetivo es aprender a operar toda la cadena; como todo es OpenTelemetry, las mismas trazas se pueden mandar a Langfuse o a Grafana Cloud cambiando variables de entorno.
 
@@ -192,10 +194,10 @@ make comparar    # 5 min de carga y luego una fila de esta tabla: p50, p95, erro
 
 ```bash
 make venv        # entorno virtual con dependencias de desarrollo
-make pruebas     # ruff + zizmor + mypy estricto + 192 pruebas con cobertura (lo mismo que el CI)
+make pruebas     # ruff + zizmor + mypy estricto + 242 pruebas con cobertura (lo mismo que el CI)
 make humo        # prueba de punta a punta con el stack arriba
 make k8s-validar # valida los manifiestos de Kubernetes con kubeconform
-make evals       # 23 preguntas doradas contra el agente (también con PROVEEDOR=ollama o claude)
+make evals       # 28 preguntas doradas contra el agente (también con PROVEEDOR=ollama o claude)
 make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.py
 make consola     # consola web con recarga en vivo en http://127.0.0.1:5173 (necesita Node 22+)
 make consola-pruebas # lint, tipos y pruebas de la consola (lo mismo que el CI)
@@ -205,6 +207,7 @@ make demo        # la consola con datos grabados, sin agente ni Docker (ver docs
 | Variable | Por defecto | Para qué |
 |---|---|---|
 | `PROVEEDOR` | `simulado` | `simulado`, `ollama` o `claude` (`make ollama` y `make claude` lo configuran solos) |
+| `FERRETERIA_CARPETA` | vacía | Carpeta de `ferreteria.db` de la app de inventario; el agente la lee en solo lectura (`make ferreteria` la guarda en `.env`) |
 | `OLLAMA_MODELO` | `qwen2.5:1.5b` | Modelo de Ollama (`qwen2.5:0.5b` si tienes poca RAM) |
 | `OLLAMA_TIMEOUT_S` | `120` | Tiempo máximo de una llamada a Ollama |
 | `ANTHROPIC_API_KEY` | vacía | Llave de la API de Claude (solo en `.env`, nunca en el código) |

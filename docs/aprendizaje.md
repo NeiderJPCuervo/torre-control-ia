@@ -173,7 +173,7 @@ Detalles que se aprendieron probando:
 
 Las alertas de la sección 10 responden "¿el agente **contesta**?". Ninguna responde "¿contesta **bien**?". Para Prometheus, una alucinación es una solicitud exitosa: HTTP 200, rápida y barata. Hace falta una señal de calidad.
 
-Esta es la evaluación **en línea**, sobre el tráfico real. La otra mitad, **fuera de línea**, son las [preguntas doradas](../evals/README.md): 23 preguntas con respuesta conocida que el CI corre en cada PR, con estas mismas revisiones.
+Esta es la evaluación **en línea**, sobre el tráfico real. La otra mitad, **fuera de línea**, son las [preguntas doradas](../evals/README.md): 28 preguntas con respuesta conocida que el CI corre en cada PR, con estas mismas revisiones.
 
 ### El patrón
 

@@ -77,6 +77,8 @@ class Caso:
     no_contiene: list[str] = field(default_factory=list)
     # Preguntas que se hacen antes, en la misma conversación (memoria).
     antes: list[str] = field(default_factory=list)
+    # true = el agente del dueño: la base en solo lectura, como con la base real de la ferretería.
+    dueno: bool = False
 
 
 @dataclass
@@ -132,7 +134,7 @@ async def correr_caso(caso: Caso, config: Config, directorio: Path) -> Veredicto
     agente = Agente(
         config=config,
         proveedor=crear_proveedor(config, azar),
-        herramientas=Herramientas(config.db_ruta),
+        herramientas=Herramientas(config.db_ruta, solo_lectura=caso.dueno),
         costos=TablaCostos.desde_archivo(config.costos_ruta),
         fallas=Fallas(0, 0, azar),
     )
