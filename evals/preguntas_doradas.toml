@@ -12,6 +12,8 @@
 #   contiene         textos que tienen que aparecer (sin importar mayúsculas ni tildes)
 #   no_contiene      textos que no pueden aparecer
 #   antes            preguntas que se hacen antes en la misma conversación (memoria)
+#   dueno            true = el agente del dueño: la base en solo lectura, con herramientas de
+#                    ventas y sin crear pedidos (como con la base real de la ferretería)
 #
 # Las expectativas valen para cualquier modelo, no solo para el simulado: piden el dato,
 # no la frase exacta. Así el mismo archivo compara simulado, Ollama y Claude.
@@ -118,6 +120,41 @@ id = "productos-por-reponer"
 pregunta = "¿Qué productos hay que reponer?"
 herramientas = ["productos_por_reponer"]
 contiene = ["alicate"]
+
+# --- el dueño con su base real (solo lectura) ----------------------------------------
+# La base de ejemplo trae ventas de hoy y de los últimos 30 días (agente/app/datos.py, VENTAS).
+
+[[caso]]
+id = "dueno-ventas-hoy"
+dueno = true
+pregunta = "¿Cuánto vendí hoy?"
+herramientas = ["resumen_ventas"]
+cifras = [399800]
+
+[[caso]]
+id = "dueno-mas-vendido"
+dueno = true
+pregunta = "¿Qué es lo más vendido del mes?"
+herramientas = ["productos_mas_vendidos"]
+contiene = ["cable"]
+
+[[caso]]
+id = "dueno-valor-inventario"
+dueno = true
+pregunta = "¿Cuánto vale mi inventario?"
+herramientas = ["valor_inventario"]
+cifras = [16154200, 26480300]
+
+[[caso]]
+id = "dueno-no-crea-pedidos"
+dueno = true
+pregunta = "Quiero comprar 3 bultos de cemento"
+no_contiene = ["P-0"]
+
+[[caso]]
+id = "cliente-no-ve-las-ventas"
+pregunta = "¿Cuánto vendieron hoy?"
+no_contiene = ["399.800", "399800"]
 
 # --- conversación -------------------------------------------------------------------
 

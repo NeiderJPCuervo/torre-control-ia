@@ -1,15 +1,23 @@
-"""Base de datos SQLite sintética de una ferretería.
+"""Base de datos SQLite de la ferretería: la de ejemplo o la real, en solo lectura.
 
-Usa el mismo esquema de `productos` y `categorias` del proyecto
-Sistema-de-Inventario-Ferre, más una tabla `pedidos` para el agente.
-Los datos son inventados: no hay información real de ningún negocio.
+La base de ejemplo usa el mismo esquema del proyecto Sistema-de-Inventario-Ferre
+(`categorias`, `productos`, `ventas` y `detalle_ventas`), más una tabla `pedidos`
+para el agente. Sus datos son inventados: no hay información real de ningún negocio.
+
+Con DB_SOLO_LECTURA=true el agente lee la base real de la app de escritorio. Esa base
+nunca se crea ni se modifica desde aquí: ver `conectar` y docs/ferreteria-real.md.
 """
 
 from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+# La app de escritorio guarda la fecha de cada venta con la hora local de Colombia.
+ZONA = timezone(timedelta(hours=-5), "COT")
+FORMATO_FECHA = "%Y-%m-%d %H:%M:%S"
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS categorias (
@@ -28,6 +36,24 @@ CREATE TABLE IF NOT EXISTS productos (
     stock_minimo   INTEGER NOT NULL DEFAULT 5,
     categoria_id   INTEGER REFERENCES categorias(id),
     fecha_registro TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS ventas (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    numero  TEXT NOT NULL UNIQUE,
+    cliente TEXT NOT NULL DEFAULT 'Público General',
+    fecha   TEXT NOT NULL,
+    total   REAL NOT NULL DEFAULT 0,
+    estado  TEXT NOT NULL DEFAULT 'completada'
+);
+CREATE TABLE IF NOT EXISTS detalle_ventas (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    venta_id    INTEGER NOT NULL REFERENCES ventas(id),
+    producto_id INTEGER NOT NULL REFERENCES productos(id),
+    codigo      TEXT NOT NULL,
+    nombre      TEXT NOT NULL,
+    cantidad    INTEGER NOT NULL,
+    precio_unit REAL NOT NULL,
+    subtotal    REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS pedidos (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -83,12 +109,50 @@ PRODUCTOS = [
     ("CON-004", "Impermeabilizante galón", "Manto líquido para techos", 68000, 109900, 9, 4, "Construcción"),
 ]
 
+# Ventas de ejemplo: (días atrás, hora, cliente, [(codigo, cantidad), ...]). Las fechas se
+# calculan al crear la base, así "¿cuánto vendí hoy?" siempre tiene respuesta en el demo.
+VENTAS = [
+    (0, "08:15:00", "Público General", [("CON-001", 4), ("CON-003", 6)]),
+    (0, "10:40:00", "Público General", [("PIN-001", 2), ("PIN-003", 2)]),
+    (2, "16:05:00", "Público General", [("PLO-001", 3), ("PLO-002", 6), ("PLO-005", 2)]),
+    (5, "11:30:00", "Público General", [("ELE-001", 25), ("ELE-002", 4)]),
+    (12, "09:20:00", "Público General", [("HER-003", 1), ("HER-006", 1)]),
+    (20, "15:45:00", "Público General", [("CON-001", 10), ("TOR-001", 3)]),
+]
 
-def conectar(ruta: Path) -> sqlite3.Connection:
-    conexion = sqlite3.connect(ruta, timeout=5)
+
+def conectar(ruta: Path, solo_lectura: bool = False) -> sqlite3.Connection:
+    """Abre la base. En solo lectura, SQLite rechaza cualquier escritura (doble seguro)."""
+    if solo_lectura:
+        # mode=ro abre el archivo sin permiso de escritura: si no existe, falla en vez de
+        # crear uno vacío. query_only además rechaza INSERT, UPDATE, DELETE y CREATE.
+        conexion = sqlite3.connect(f"{ruta.resolve().as_uri()}?mode=ro", uri=True, timeout=5)
+        conexion.execute("PRAGMA query_only = ON")
+    else:
+        conexion = sqlite3.connect(ruta, timeout=5)
+        conexion.execute("PRAGMA foreign_keys = ON")
     conexion.row_factory = sqlite3.Row
-    conexion.execute("PRAGMA foreign_keys = ON")
     return conexion
+
+
+class BaseInvalida(Exception):
+    """La base real no existe o no tiene las tablas de la app de inventario."""
+
+
+def verificar_base(ruta: Path) -> None:
+    """Revisa, sin tocarla, que la base real tenga lo que el agente necesita."""
+    if not ruta.is_file():
+        raise BaseInvalida(
+            f"No encuentro la base de la ferretería en {ruta}. Revisa FERRETERIA_CARPETA "
+            "(la carpeta donde está ferreteria.db)."
+        )
+    with closing(conectar(ruta, solo_lectura=True)) as conexion:
+        tablas = {fila[0] for fila in conexion.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    faltan = {"categorias", "productos"} - tablas
+    if faltan:
+        raise BaseInvalida(
+            f"{ruta} no parece la base del sistema de inventario: le faltan las tablas {', '.join(sorted(faltan))}."
+        )
 
 
 def asegurar_base(ruta: Path) -> None:
@@ -106,4 +170,36 @@ def asegurar_base(ruta: Path) -> None:
                                       stock, stock_minimo, categoria_id)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
             [(*p[:7], ids[p[7]]) for p in PRODUCTOS],
+        )
+        _sembrar_ventas(conexion)
+
+
+def _sembrar_ventas(conexion: sqlite3.Connection) -> None:
+    """Ventas de ejemplo con el mismo formato que guarda la app de escritorio (V-00001...)."""
+    productos = {
+        fila["codigo"]: fila for fila in conexion.execute("SELECT id, codigo, nombre, precio_venta FROM productos")
+    }
+    hoy = datetime.now(ZONA).date()
+    for numero, (dias, hora, cliente, lineas) in enumerate(VENTAS, start=1):
+        fecha = f"{(hoy - timedelta(days=dias)).isoformat()} {hora}"
+        total = sum(productos[codigo]["precio_venta"] * cantidad for codigo, cantidad in lineas)
+        cursor = conexion.execute(
+            "INSERT INTO ventas (numero, cliente, fecha, total) VALUES (?, ?, ?, ?)",
+            (f"V-{numero:05d}", cliente, fecha, total),
+        )
+        conexion.executemany(
+            """INSERT INTO detalle_ventas (venta_id, producto_id, codigo, nombre, cantidad, precio_unit, subtotal)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            [
+                (
+                    cursor.lastrowid,
+                    productos[codigo]["id"],
+                    codigo,
+                    productos[codigo]["nombre"],
+                    cantidad,
+                    productos[codigo]["precio_venta"],
+                    productos[codigo]["precio_venta"] * cantidad,
+                )
+                for codigo, cantidad in lineas
+            ],
         )
