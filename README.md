@@ -18,6 +18,8 @@ El agente de ejemplo es el asistente de una ferretería de Medellín: consulta p
 
 *La consola web: señales doradas en vivo, presupuesto de error, guardián y gasto. Cada respuesta del chat muestra sus herramientas, tokens, costo y latencia, y abajo se dibuja la cascada de su traza. El intento de prompt injection se bloquea antes de llegar al modelo.*
 
+**¿Sin Docker?** `make demo` abre la consola con datos grabados de un simulacro real, sin agente ni servidor. Es la misma versión que se publica en GitHub Pages: ver [docs/demo.md](docs/demo.md).
+
 | Visión general: señales doradas, SLO y calidad | Guardián y SLO: error budget y burn rate |
 |---|---|
 | [![Dashboard de visión general](docs/img/vision-general.png)](docs/img/vision-general.png) | [![Dashboard de guardián y SLO](docs/img/guardian-slo.png)](docs/img/guardian-slo.png) |
@@ -197,6 +199,7 @@ make evals       # 23 preguntas doradas contra el agente (también con PROVEEDOR
 make dashboards  # regenera los dashboards desde observabilidad/grafana/generar.py
 make consola     # consola web con recarga en vivo en http://127.0.0.1:5173 (necesita Node 22+)
 make consola-pruebas # lint, tipos y pruebas de la consola (lo mismo que el CI)
+make demo        # la consola con datos grabados, sin agente ni Docker (ver docs/demo.md)
 ```
 
 | Variable | Por defecto | Para qué |

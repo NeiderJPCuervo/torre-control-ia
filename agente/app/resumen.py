@@ -184,7 +184,7 @@ class Resumen:
             return None
         lotes = cuerpo.get("batches") or cuerpo.get("trace", {}).get("resourceSpans") or []
         crudos = [s for lote in lotes for alcance in lote.get("scopeSpans", []) for s in alcance.get("spans", [])]
-        return cascada(trace_id, crudos) if crudos else None
+        return cascada(trace_id, crudos)
 
 
 def _ultimo(valores: list[float | None]) -> float | None:
@@ -203,9 +203,17 @@ def _tipo(nombre: str) -> str:
     return "http"
 
 
-def cascada(trace_id: str, crudos: list[dict[str, Any]]) -> dict[str, Any]:
+def cascada(trace_id: str, crudos: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """La traza como cascada, o None si todavía está incompleta en Tempo.
+
+    Los spans llegan por lotes: justo después de la respuesta, Tempo puede tener solo
+    algunos (por ejemplo, los de ASGI). Sin el span raíz la cascada saldría a medias,
+    así que se responde como si la traza no hubiera llegado y la consola reintenta.
+    """
     # Los spans internos de ASGI ("http receive", "http send") solo agregan ruido.
     spans = [s for s in crudos if not s["name"].endswith((" http receive", " http send"))]
+    if not any(not s.get("parentSpanId") for s in spans):
+        return None
     padres = {_id(s["spanId"]): _id(s.get("parentSpanId", "")) for s in spans}
 
     def profundidad(span_id: str) -> int:

@@ -1,4 +1,4 @@
-import { GRAFANA_URL } from "../config";
+import { GRAFANA_URL, MODO_DEMO } from "../config";
 import { costo } from "../formato";
 import type { Salud } from "../api";
 import type { Sondeo } from "../useSondeo";
@@ -22,29 +22,46 @@ export function Encabezado({ salud, llave, onLlave }: Props) {
 
       <div className="encabezado-derecha">
         <EstadoAgente salud={salud} />
-        <details className="llave">
-          <summary>
-            <Icono nombre="llave" tamano={16} />
-            Llave{llave ? " ✓" : ""}
-          </summary>
-          <div className="llave-panel">
-            <label htmlFor="llave">Llave de API del agente (solo si configuraste AGENTE_LLAVE)</label>
-            <input
-              id="llave"
-              type="password"
-              autoComplete="off"
-              value={llave}
-              onChange={(e) => onLlave(e.target.value.trim())}
-              placeholder="Pega aquí la llave"
-            />
-            <p className="ayuda">Se guarda solo en esta pestaña y se borra al cerrarla.</p>
-          </div>
-        </details>
-        <a className="boton-secundario" href={GRAFANA_URL} target="_blank" rel="noreferrer">
-          Grafana <Icono nombre="externo" tamano={14} />
-        </a>
+        {MODO_DEMO ? (
+          <>
+            <span className="pildora pildora-alerta">Demo grabada</span>
+            <a className="boton-secundario" href="#grafana">
+              Grafana (capturas)
+            </a>
+          </>
+        ) : (
+          <>
+            <Llave llave={llave} onLlave={onLlave} />
+            <a className="boton-secundario" href={GRAFANA_URL} target="_blank" rel="noreferrer">
+              Grafana <Icono nombre="externo" tamano={14} />
+            </a>
+          </>
+        )}
       </div>
     </header>
+  );
+}
+
+function Llave({ llave, onLlave }: Pick<Props, "llave" | "onLlave">) {
+  return (
+    <details className="llave">
+      <summary>
+        <Icono nombre="llave" tamano={16} />
+        Llave{llave ? " ✓" : ""}
+      </summary>
+      <div className="llave-panel">
+        <label htmlFor="llave">Llave de API del agente (solo si configuraste AGENTE_LLAVE)</label>
+        <input
+          id="llave"
+          type="password"
+          autoComplete="off"
+          value={llave}
+          onChange={(e) => onLlave(e.target.value.trim())}
+          placeholder="Pega aquí la llave"
+        />
+        <p className="ayuda">Se guarda solo en esta pestaña y se borra al cerrarla.</p>
+      </div>
+    </details>
   );
 }
 

@@ -18,9 +18,14 @@ export function tokens(entrada: number, salida: number): string {
   return `${(entrada + salida).toLocaleString("es-CO")} tokens`;
 }
 
-/** Enlace a la traza en Grafana (Explore con Tempo). Sin traza real, null. */
+/** Un trace_id de verdad: 32 hex y no todo ceros (así llega sin telemetría). */
+export function esTraza(traceId: string): boolean {
+  return /^[0-9a-f]{32}$/.test(traceId) && !/^0+$/.test(traceId);
+}
+
+/** Enlace a la traza en Grafana (Explore con Tempo). Sin traza real o sin Grafana (demo), null. */
 export function enlaceTraza(traceId: string, grafana: string): string | null {
-  if (!/^[0-9a-f]{32}$/.test(traceId) || /^0+$/.test(traceId)) return null;
+  if (!grafana || !esTraza(traceId)) return null;
   const paneles = {
     traza: {
       datasource: "tempo",

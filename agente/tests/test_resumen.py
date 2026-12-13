@@ -134,6 +134,7 @@ SPANS = [
 
 def test_cascada_ordena_anida_y_quita_ruido():
     datos = cascada("ab" * 16, SPANS)
+    assert datos is not None
     assert datos["duracion_ms"] == 1210
     assert [(s["nombre"], s["tipo"], s["profundidad"]) for s in datos["spans"]] == [
         ("POST /chat", "http", 0),
@@ -154,6 +155,17 @@ def test_traza_desde_tempo(formato):
     datos = fuente.traza("ab" * 16)
     assert datos is not None and len(datos["spans"]) == 4
     assert urls == ["http://tempo:3200/api/traces/" + "ab" * 16]
+
+
+@pytest.mark.parametrize(
+    "llegados",
+    [
+        [SPANS[1], SPANS[5]],  # solo los de ASGI: antes daba un 500 (min() de una lista vacía)
+        SPANS[2:5],  # el agente y sus hijos, pero todavía no el span raíz
+    ],
+)
+def test_traza_a_medias_es_como_si_no_hubiera_llegado(llegados):
+    assert cascada("ab" * 16, llegados) is None
 
 
 def test_traza_que_aun_no_llega():

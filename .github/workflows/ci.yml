@@ -90,6 +90,8 @@ jobs:
         run: npm run verificar
       - name: Compilar
         run: npm run build
+      - name: Compilar el demo (lo que publica demo.yml en GitHub Pages)
+        run: npm run build:demo
 
   humo:
     name: Prueba de humo con Docker Compose
