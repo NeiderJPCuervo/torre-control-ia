@@ -118,7 +118,7 @@ services:
   # Imagen todo en uno de Grafana: OTel Collector + Prometheus + Tempo + Loki + Grafana.
   # Ideal para desarrollo con poca RAM; en la fase 3 se separa en componentes.
   observabilidad:
-    image: grafana/otel-lgtm:0.42.0@sha256:4985d774edb38c05314eb517b929af7464340d8e025e4aff789d395ca74281f1
+    image: grafana/otel-lgtm:0.43.0@sha256:6e5adca86c16a083ab3b0b64a2b023e0edf2ab4aafd2135482fabc2e0e443de2
     environment:
       # Grafana sin login solo porque escucha en 127.0.0.1. Nunca así en un servidor.
       GF_AUTH_ANONYMOUS_ENABLED: "true"
